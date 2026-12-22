@@ -1,7 +1,7 @@
 # পিসির সাহায্যকারী: ওয়েবসাইট নিজে Windows-এর ভলিউম, মনিটরের উজ্জ্বলতা বা রেকর্ডার ধরতে পারে না,
 # তাই এই ছোট প্রোগ্রাম পিসিতে চুপচাপ চলে আর সাইটের কথা শুনে কাজটা করে।
 # চালু: ডাবল ক্লিক (কোনো জানালা খোলে না)। লাগে: pip install pycaw
-# ঠিকানা: /volume, /brightness, /recorder, আর /rewrite (Claude দিয়ে লেখা ঠিক করা)
+# ঠিকানা: /volume, /brightness, /recorder, /ip, আর /rewrite (Claude দিয়ে লেখা ঠিক করা)
 # GET = এখন কত (0 থেকে 1), POST = নতুন মান (রেকর্ডারে 1 = শুরু, 0 = থামাও ও সেভ)
 
 import ctypes
@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
 from ctypes import wintypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -26,6 +27,7 @@ HOST = f"127.0.0.1:{PORT}"
 # শুধু এই সাইটগুলোর কথা শুনবে, অন্য কোনো ওয়েবসাইট পিসি ধরতে পারবে না
 ALLOWED = {"https://mhdsajjad.github.io", "http://127.0.0.1:5547"}
 RECORDER = r"D:\Conversation Record\_app\recorder.pyw"
+IP_SCRIPT = r"D:\IP-Changer\ip-change.ps1"
 RECORDER_MUTEX = "Local\\ConversationRecorderMutex"  # রেকর্ডার চললে Windows-এ এই নামটা থাকে
 
 
@@ -118,6 +120,72 @@ def recorder(new=None):
     return float(recording())
 
 
+# ----- IP বদল (1) বা আগেরটায় ফেরা (0): নেটওয়ার্ক বদলাতে admin লাগে, তাই Windows প্রতিবার Yes চায় -----
+shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+ip_lock = threading.Lock()
+ip_state = "idle"  # idle | busy | new | same | failed
+
+
+class ShellInfo(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("fMask", wintypes.ULONG), ("hwnd", wintypes.HWND),
+                ("lpVerb", wintypes.LPCWSTR), ("lpFile", wintypes.LPCWSTR), ("lpParameters", wintypes.LPCWSTR),
+                ("lpDirectory", wintypes.LPCWSTR), ("nShow", ctypes.c_int), ("hInstApp", wintypes.HINSTANCE),
+                ("lpIDList", ctypes.c_void_p), ("lpClass", wintypes.LPCWSTR), ("hkeyClass", wintypes.HKEY),
+                ("dwHotKey", wintypes.DWORD), ("hIcon", wintypes.HANDLE), ("hProcess", wintypes.HANDLE)]
+
+
+def run_ip_script(restore, verb="runas"):
+    if not os.path.exists(IP_SCRIPT):
+        raise OSError("ip-change.ps1 নেই")
+    ctypes.windll.user32.GetForegroundWindow.restype = wintypes.HWND
+    info = ShellInfo(
+        cbSize=ctypes.sizeof(ShellInfo), fMask=0x40 | 0x400,  # প্রসেসটা ফেরত চাই, ভুল হলে জানালা না
+        hwnd=ctypes.windll.user32.GetForegroundWindow(),  # Yes/No জানালাটা যেন সামনে আসে
+        lpVerb=verb, lpFile="powershell.exe", nShow=0,
+        lpParameters=f'-NoProfile -ExecutionPolicy Bypass -File "{IP_SCRIPT}"' + (" -Restore" if restore else ""))
+    if not shell32.ShellExecuteExW(ctypes.byref(info)):  # No চাপলে এখানে
+        raise ctypes.WinError(ctypes.get_last_error())
+    return wintypes.HANDLE(info.hProcess)
+
+
+def public_ip():
+    for _ in range(5):  # নেট ফিরতে কয়েক সেকেন্ড লাগে
+        try:
+            with urllib.request.urlopen("https://api.ipify.org", timeout=5) as res:
+                return res.read().decode()
+        except OSError:
+            time.sleep(2)
+    return None
+
+
+def finish_ip(process, before):
+    global ip_state
+    code = wintypes.DWORD(1)
+    if kernel32.WaitForSingleObject(process, 120_000) == 0:
+        kernel32.GetExitCodeProcess(process, ctypes.byref(code))
+    kernel32.CloseHandle(process)
+    after = None if code.value else public_ip()
+    ip_state = "failed" if not after else "same" if after == before else "new"
+
+
+def ip(new=None):
+    global ip_state
+    if new is None:
+        return ip_state
+    with ip_lock:
+        if ip_state == "busy":
+            return ip_state
+        ip_state = "busy"
+    try:
+        before = public_ip()
+        process = run_ip_script(restore=new < 0.5)
+    except BaseException:
+        ip_state = "failed"
+        raise
+    threading.Thread(target=finish_ip, args=(process, before), daemon=True).start()
+    return ip_state
+
+
 # ----- Claude দিয়ে লেখা ঠিক করা: পিসির Claude, নিজের সাবস্ক্রিপশনে (API key লাগে না) -----
 def find_claude():
     # PATH-এ না থাকলে Claude ডেস্কটপ অ্যাপের ভেতরেরটা (নতুন ভার্সন আগে)
@@ -141,7 +209,7 @@ def rewrite(text, system):
     return done.stdout.strip()
 
 
-DEVICES = {"/volume": volume, "/brightness": brightness, "/recorder": recorder}
+DEVICES = {"/volume": volume, "/brightness": brightness, "/recorder": recorder, "/ip": ip}
 
 
 class Handler(BaseHTTPRequestHandler):

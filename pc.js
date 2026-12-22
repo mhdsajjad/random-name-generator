@@ -126,5 +126,32 @@ setInterval(() => {
   if (recording !== null) checkRec();
 }, 1500);
 
+// ===== IP বদল: শিরোনামে ডাবল ক্লিক করলে ছোট দুইটা বোতাম বেরোয় =====
+const ipBox = $("ipBox");
+if (matchMedia("(hover: hover)").matches) document.querySelector(".top").addEventListener("dblclick", (e) => {
+  if (e.target.closest("button, #ipBox")) return;
+  $("ipNew").title = $("ipNew").ariaLabel = tr("নতুন IP", "New IP");
+  $("ipOld").title = $("ipOld").ariaLabel = tr("আগের IP", "Original IP");
+  ipBox.showPopover();
+});
+
+async function changeIp(value) {
+  if (ipBox.inert) return;
+  ipBox.inert = true; // কাজ চলার সময় আবার চাপা যায় না
+  showToast(tr("Windows জিজ্ঞেস করলে Yes দিন", "Press Yes when Windows asks"));
+  let state = await callHelper("ip", value).catch((e) => (e instanceof TypeError ? "off" : "failed"));
+  for (let i = 0; state === "busy" && i < 100; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    state = await callHelper("ip").catch(() => "busy"); // নেট বদলের সময় একবার ফসকাতে পারে
+  }
+  ipBox.inert = false;
+  if (ipBox.matches(":popover-open")) ipBox.hidePopover();
+  showToast(state === "new" ? (value ? tr("হয়ে গেছে, নতুন IP", "Done, new IP") : tr("আগের IP ফিরেছে", "Original IP is back"))
+    : state === "same" ? tr("Public IP একই আছে", "Public IP is the same")
+    : state === "off" ? tr("পিসির সাথে জোড়া লাগেনি", "Not connected to this PC") : tr("বদলানো গেল না", "Could not change it"));
+}
+$("ipNew").addEventListener("click", () => changeIp(1));
+$("ipOld").addEventListener("click", () => changeIp(0));
+
 showRec();
 if (localStorage.getItem("pc")) checkRec(); // আগে কখনো জোড়া না লাগলে ব্রাউজারের অনুমতি চাই না
