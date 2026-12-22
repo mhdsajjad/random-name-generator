@@ -150,7 +150,7 @@ function showName(item, animate = true) {
 function paint(item) {
   const h = item?.kind ? genreLabel(item).h
     : genre !== "all" ? GENRES[mode][genre].h
-    : { names: 200, series: 235, music: 340 }[mode];
+    : { names: 200, series: 235, music: 340, volume: 165 }[mode];
   root.style.setProperty("--h", h);
 }
 
@@ -174,16 +174,18 @@ function generate() {
   let ticks = matchMedia("(prefers-reduced-motion: reduce)").matches ? 8 : 0;
   const timer = setInterval(() => {
     ticks++;
+    if (mode === "volume") ticks = 99; // মাঝপথে ভলিউম ট্যাবে গেলে নাম বানানো বাদ
     if (ticks < 8) return showName(makeName(), false);
     clearInterval(timer);
     stage.classList.remove("shuffling");
     nameDisplay.removeAttribute("aria-busy");
+    shuffling = false;
+    if (mode === "volume") return;
     currentName = makeName();
     showName(currentName, true);
     paint(currentName);
     addToHistory(currentName);
     updateButtons();
-    shuffling = false;
   }, 60);
 }
 
@@ -273,7 +275,7 @@ function render() {
   document.querySelectorAll("[data-for]").forEach((el) => {
     el.hidden = !el.dataset.for.split(" ").includes(mode);
   });
-  if (mode !== "names") renderGenres();
+  if (GENRES[mode]) renderGenres();
 
   generateBtn.textContent = mode === "names" ? tr("নাম বানাও", "Make a name")
     : mode === "series" ? tr("সিরিজ দাও", "Pick a series")
@@ -373,7 +375,7 @@ document.addEventListener("click", (e) => {
 
 // Space চাপলে নতুন নাম (Tab দিয়ে কোনো বাটনে থাকলে Space ওই বাটনই চাপবে)
 document.addEventListener("keydown", (e) => {
-  if (e.code === "Space" && !e.target.closest("button")) {
+  if (e.code === "Space" && mode !== "volume" && !e.target.closest("button")) {
     e.preventDefault();
     generate();
   }
