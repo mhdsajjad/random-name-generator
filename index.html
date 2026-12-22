@@ -3,74 +3,122 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Random Name Generator</title>
+  <title>Random Name Generator: নাম, সিরিজ, গান</title>
+  <meta name="description" content="এক চাপে মানুষের নাম, টিভি সিরিজ, ব্যান্ড বা গান। ইংরেজি নাম বাংলা অক্ষরেও পড়া যায়।" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%239fd8e4'/><circle cx='16' cy='16' r='9' fill='%23d3f0f3'/><circle cx='16' cy='16' r='3' fill='%23123f48'/></svg>" />
+  <!-- সেভ করা থিম আগে বসাই, যাতে পেজ খুলতে রং ঝলকে না বদলায় -->
+  <script>
+    if (localStorage.getItem("theme")) document.documentElement.dataset.theme = localStorage.getItem("theme");
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600&family=Poppins:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@600;700&family=Bricolage+Grotesque:wght@700&family=Hind+Siliguri:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
-<body>
-  <!-- পেছনের রঙিন ভাসমান বল -->
-  <div class="blob blob-1"></div>
-  <div class="blob blob-2"></div>
-  <div class="blob blob-3"></div>
+<!-- data-en = ঐ লেখার ইংরেজি রূপ; ভাষা বদলালে script.js এটা বসায় -->
+<body data-mode="names">
+  <header class="top">
+    <h1 data-en="Name Generator">নাম জেনারেটর</h1>
+    <button class="tool" id="uiLangBtn" type="button"></button>
+    <button class="tool" id="themeBtn" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" /></svg>
+    </button>
+  </header>
 
-  <main class="card">
-    <header>
-      <h1>🎲 Random Name Generator</h1>
-      <p class="subtitle">এক ক্লিকে সুন্দর একটা নাম খুঁজে নিন</p>
-    </header>
+  <!-- কোন জেনারেটর -->
+  <nav class="modes" id="modeChips">
+    <button class="chip mode" data-value="names" aria-pressed="true" type="button">
+      <i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.8" /><path d="M4.5 20c.6-4 3.7-6 7.5-6s6.9 2 7.5 6" /></svg></i>
+      <span data-en="Names">নাম</span>
+    </button>
+    <button class="chip mode" data-value="series" aria-pressed="false" type="button">
+      <i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6.5" width="18" height="12.5" rx="3" /><path d="M8.5 2.8 12 6.5l3.5-3.7" /></svg></i>
+      <span data-en="Series">সিরিজ</span>
+    </button>
+    <button class="chip mode" data-value="music" aria-pressed="false" type="button">
+      <i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5l11-2v12.5" /><circle cx="6.2" cy="17.5" r="2.8" /><circle cx="17.2" cy="15.5" r="2.8" /></svg></i>
+      <span data-en="Music">মিউজিক</span>
+    </button>
+  </nav>
 
-    <!-- নামের ধরন বেছে নেওয়ার বাটন -->
-    <section class="controls">
-      <div class="group">
-        <span class="label">ভাষা</span>
-        <div class="chips" id="languageChips">
-          <button class="chip active" data-value="bangla">বাংলা</button>
-          <button class="chip" data-value="english">English</button>
-          <button class="chip" data-value="fantasy">Fantasy ✨</button>
-        </div>
+  <main>
+    <!-- বড় মঞ্চ: এখানেই নাম দেখায় -->
+    <section class="stage" id="stage">
+      <div class="disc" aria-hidden="true"></div>
+
+      <div class="chips script" id="scriptChips" data-for="series music">
+        <button class="chip" data-value="bn" type="button" data-en="Bangla letters">বাংলা অক্ষরে</button>
+        <button class="chip" data-value="en" type="button" data-en="English letters">ইংরেজি অক্ষরে</button>
       </div>
 
-      <div class="group">
-        <span class="label">লিঙ্গ</span>
-        <div class="chips" id="genderChips">
-          <button class="chip active" data-value="any">যেকোনো</button>
-          <button class="chip" data-value="male">ছেলে</button>
-          <button class="chip" data-value="female">মেয়ে</button>
-        </div>
-      </div>
-    </section>
+      <div class="name-display" id="nameDisplay" aria-live="polite"></div>
 
-    <!-- এখানে নাম দেখাবে -->
-    <section class="result">
-      <div class="name-display" id="nameDisplay">
-        <span class="placeholder">নিচের বাটনে চাপুন 👇</span>
-      </div>
       <div class="actions">
-        <button class="icon-btn" id="copyBtn" title="কপি করুন" disabled>📋 কপি</button>
-        <button class="icon-btn" id="favBtn" title="পছন্দের তালিকায় রাখুন" disabled>🤍 সেভ</button>
+        <button class="generate-btn" id="generateBtn" type="button"></button>
+        <button class="icon-btn" id="copyBtn" type="button" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5" /><path d="M15.5 5.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2" /></svg>
+          <span data-en="Copy">কপি</span>
+        </button>
+        <button class="icon-btn" id="favBtn" type="button" aria-pressed="false" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z" /></svg>
+          <span data-en="Save">সেভ</span>
+        </button>
       </div>
     </section>
 
-    <button class="generate-btn" id="generateBtn">নাম বানাও!</button>
-    <p class="hint">টিপস: কীবোর্ডে <kbd>Space</kbd> চাপলেও নতুন নাম আসবে</p>
+    <!-- বাছাই: data-for = কোন জেনারেটরে দেখাবে -->
+    <section class="options">
+      <div class="group" data-for="names">
+        <h2 data-en="Language">ভাষা</h2>
+        <div class="chips" id="languageChips">
+          <button class="chip" data-value="bangla" aria-pressed="true" type="button" data-en="Bangla">বাংলা</button>
+          <button class="chip" data-value="english" aria-pressed="false" type="button" data-en="English">ইংরেজি</button>
+          <button class="chip" data-value="fantasy" aria-pressed="false" type="button" data-en="Fantasy">ফ্যান্টাসি</button>
+        </div>
+      </div>
+      <div class="group" data-for="names">
+        <h2 data-en="Gender">লিঙ্গ</h2>
+        <div class="chips" id="genderChips">
+          <button class="chip" data-value="any" aria-pressed="true" type="button" data-en="Any">যেকোনো</button>
+          <button class="chip" data-value="male" aria-pressed="false" type="button" data-en="Male">ছেলে</button>
+          <button class="chip" data-value="female" aria-pressed="false" type="button" data-en="Female">মেয়ে</button>
+        </div>
+      </div>
 
-    <!-- আগের নাম আর পছন্দের নাম -->
-    <section class="lists">
-      <div class="list-box">
-        <h2>🕘 আগের নামগুলো</h2>
-        <ul id="historyList"><li class="empty">এখনো কিছু নেই</li></ul>
+      <div class="group" data-for="music">
+        <h2 data-en="What">কী চাই</h2>
+        <div class="chips" id="kindChips">
+          <button class="chip" data-value="songs" aria-pressed="true" type="button" data-en="Song">গান</button>
+          <button class="chip" data-value="bands" aria-pressed="false" type="button" data-en="Band">ব্যান্ড</button>
+        </div>
       </div>
-      <div class="list-box">
-        <h2>❤️ পছন্দের নাম <button class="clear-btn" id="clearFavBtn">মুছুন</button></h2>
-        <ul id="favList"><li class="empty">এখনো কিছু নেই</li></ul>
+      <div class="group" data-for="series music">
+        <h2 data-en="Genre">জনরা</h2>
+        <div class="chips" id="genreChips"></div>
       </div>
+      <div class="group" data-for="series music">
+        <h2 data-en="From">কোন ভাষার</h2>
+        <div class="chips" id="originChips">
+          <button class="chip" data-value="all" aria-pressed="true" type="button" data-en="Both">দুটোই</button>
+          <button class="chip" data-value="bangla" aria-pressed="false" type="button" data-en="Bangla">বাংলা</button>
+          <button class="chip" data-value="english" aria-pressed="false" type="button" data-en="English">ইংরেজি</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="list-box">
+      <h2 data-en="Recent">আগের নামগুলো</h2>
+      <ul id="historyList"></ul>
+    </section>
+    <section class="list-box">
+      <h2><span data-en="Saved">সেভ করা</span> <button class="clear-btn" id="clearFavBtn" type="button" data-en="Clear all">সব মুছুন</button></h2>
+      <ul id="favList"></ul>
     </section>
   </main>
 
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status"></div>
 
+  <script src="media.js"></script>
   <script src="script.js"></script>
 </body>
 </html>

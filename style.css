@@ -1,237 +1,249 @@
-/* ===== রঙ আর বেসিক সেটিং ===== */
-:root {
-  --bg: #0f0c29;
-  --card: rgba(255, 255, 255, 0.08);
-  --border: rgba(255, 255, 255, 0.15);
-  --text: #f5f5ff;
-  --muted: #b8b5d6;
-  --accent-1: #ff6a88;
-  --accent-2: #ff99ac;
-  --accent-3: #7f5af0;
-  --radius: 20px;
-}
+/* ===== রং আর বেসিক সেটিং =====
+   পুরো পেজের রং একটা সংখ্যা থেকে আসে: --h (hue, ০-৩৬০)।
+   জনরা বদলালে script.js শুধু --h বদলায়, বাকি সব রং নিজে মিলে যায়। */
+@property --h { syntax: "<number>"; inherits: true; initial-value: 200; }
 
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
+:root {
+  color-scheme: light dark; /* light-dark(হালকা থিমের রং, গাঢ় থিমের রং) */
+  --h: 200;
+  --bg: light-dark(#eef4f6, #0b1417);
+  --text: light-dark(#0d1b1f, #e6f0f2);
+  --muted: light-dark(#4f6167, #9fb2b7);
+  --glass: light-dark(rgb(255 255 255 / 0.72), rgb(36 54 60 / 0.5));
+  --line: light-dark(rgb(20 90 110 / 0.14), rgb(190 235 245 / 0.14));
+  --tint: light-dark(oklch(0.94 0.04 var(--h)), oklch(0.3 0.04 var(--h)));
+  --tint-2: light-dark(oklch(0.88 0.07 var(--h)), oklch(0.37 0.06 var(--h)));
+  --ink: light-dark(oklch(0.36 0.09 var(--h)), oklch(0.92 0.05 var(--h)));
+  --btn: light-dark(oklch(0.83 0.1 var(--h)), oklch(0.8 0.1 var(--h)));
+  --btn-ink: oklch(0.24 0.06 var(--h));
+  --shadow: 0 16px 36px -22px light-dark(rgb(15 60 78 / 0.4), rgb(0 0 0 / 0.7));
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  transition: --h 0.9s var(--ease);
 }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
 
 body {
-  font-family: "Poppins", "Hind Siliguri", sans-serif;
-  background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+  font: 400 1rem/1.55 "Hind Siliguri", sans-serif;
   color: var(--text);
   min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  overflow-x: hidden;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 20px 24px 64px;
 }
-
-/* ===== পেছনের ভাসমান বল ===== */
-.blob {
+/* পেছনে জনরার রঙের নরম আভা */
+body::before {
+  content: "";
   position: fixed;
-  border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.55;
+  inset: 0;
   z-index: -1;
-  animation: float 14s ease-in-out infinite;
-}
-.blob-1 { width: 380px; height: 380px; background: var(--accent-1); top: -100px; left: -100px; }
-.blob-2 { width: 320px; height: 320px; background: var(--accent-3); bottom: -80px; right: -80px; animation-delay: -5s; }
-.blob-3 { width: 250px; height: 250px; background: #2cb1bc; top: 40%; left: 60%; animation-delay: -9s; }
-
-@keyframes float {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(40px, -30px) scale(1.1); }
+  background:
+    radial-gradient(50vmax 40vmax at 0% 0%, var(--tint-2), transparent 70%),
+    radial-gradient(46vmax 40vmax at 100% 100%, var(--tint), transparent 70%),
+    var(--bg);
 }
 
-/* ===== মূল কার্ড (কাঁচের মতো) ===== */
-.card {
-  width: 100%;
-  max-width: 640px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  padding: 36px 32px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button:focus-visible { outline: 2.5px solid var(--ink); outline-offset: 2px; }
+button:not(:disabled):active { transform: scale(0.97); }
+svg { width: 22px; height: 22px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ===== ওপরের বার ===== */
+.top { display: flex; align-items: center; gap: 8px; }
+h1 { font: 700 1.5rem/1.3 "Bricolage Grotesque", "Anek Bangla", sans-serif; margin-right: auto; }
+.tool {
+  min-width: 44px;
+  height: 44px;
+  padding: 0 11px;
+  border-radius: 22px;
+  display: grid;
+  place-items: center;
+  font-weight: 500;
+  transition: background-color 0.2s, transform 0.2s var(--ease);
 }
 
-header { text-align: center; margin-bottom: 28px; }
-h1 {
-  font-size: 2rem;
-  font-weight: 700;
-  background: linear-gradient(90deg, var(--accent-2), #ffd6e0, #c3b1ff);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-.subtitle { color: var(--muted); margin-top: 6px; }
-
-/* ===== বাছাইয়ের বাটন (chips) ===== */
-.controls { display: flex; flex-direction: column; gap: 16px; margin-bottom: 24px; }
-.group { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.label { width: 48px; color: var(--muted); font-size: 0.95rem; }
-.chips { display: flex; gap: 8px; flex-wrap: wrap; }
-
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip {
-  font-family: inherit;
-  font-size: 0.95rem;
-  padding: 8px 18px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--text);
-  cursor: pointer;
-  transition: all 0.2s ease;
+  min-height: 44px;
+  padding: 6px 17px;
+  border-radius: 22px;
+  font-weight: 500;
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: background-color 0.25s, transform 0.2s var(--ease);
 }
-.chip:hover { background: rgba(255, 255, 255, 0.1); }
-.chip.active {
-  background: linear-gradient(135deg, var(--accent-1), var(--accent-3));
-  border-color: transparent;
-  box-shadow: 0 4px 15px rgba(255, 106, 136, 0.35);
-}
+.chip[aria-pressed="true"] { background: var(--tint-2); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1.5px var(--ink); }
 
-/* ===== নাম দেখানোর জায়গা ===== */
-.result {
-  background: rgba(0, 0, 0, 0.25);
-  border-radius: 16px;
-  padding: 28px 20px 18px;
-  text-align: center;
-  margin-bottom: 20px;
+/* ===== কোন জেনারেটর: আলাদা গোল বাবল ===== */
+.modes { display: flex; justify-content: center; gap: 28px; margin: 12px 0 24px; }
+.chip.mode { padding: 0; border-radius: 20px; background: none; box-shadow: none; }
+.mode:not([aria-pressed="true"]) { color: var(--muted); }
+.mode i {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 6px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
+  transition: background-color 0.35s var(--ease);
 }
-.name-display {
-  min-height: 70px;
+.mode svg { width: 27px; height: 27px; }
+.mode span { display: block; min-width: 72px; }
+.mode[aria-pressed="true"] i { background: var(--btn); color: var(--btn-ink); }
+
+/* ===== দুই কলাম: মঞ্চ বড়, বাছাই ছোট ===== */
+main { display: grid; grid-template-columns: 1.7fr 1fr; gap: 20px; }
+
+.stage {
+  position: relative;
+  overflow: hidden;
+  container-type: inline-size; /* ভেতরের cqi মাপ মঞ্চের চওড়া থেকে */
+  min-height: 430px;
+  padding: 24px 28px 28px;
+  border-radius: 32px;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  background: linear-gradient(150deg, var(--glass), var(--tint) 60%);
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
 }
-.name-main { font-size: 2.4rem; font-weight: 700; letter-spacing: 0.5px; }
-.name-meaning { color: var(--muted); font-size: 0.95rem; margin-top: 4px; }
-.placeholder { color: var(--muted); font-size: 1.1rem; }
 
-/* নাম আসার অ্যানিমেশন */
-.pop { animation: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
-@keyframes pop {
-  0% { transform: scale(0.6) translateY(10px); opacity: 0; }
-  100% { transform: scale(1) translateY(0); opacity: 1; }
+/* একটাই বিশেষ জিনিস: মিউজিকে রেকর্ড, সিরিজে টিভির পর্দা, নামে কথার বুদবুদ।
+   একই div, শুধু border-radius বদলায়; ভেতরের দাগগুলো inset box-shadow। */
+.disc {
+  position: absolute;
+  top: 46%;
+  right: -17cqi;
+  width: 58cqi;
+  aspect-ratio: 1;
+  translate: 0 -50%;
+  border-radius: 50% 50% 50% 8%;
+  background: conic-gradient(from 40deg, var(--tint), var(--tint-2) 12%, var(--tint) 26%, var(--tint) 50%, var(--tint-2) 62%, var(--tint) 76%);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    inset 0 0 0 4cqi var(--tint-2), inset 0 0 0 calc(4cqi + 1px) var(--line),
+    inset 0 0 0 9cqi var(--tint), inset 0 0 0 calc(9cqi + 1px) var(--line);
+  transition: border-radius 0.7s var(--ease), scale 0.7s var(--ease), rotate 1.4s var(--ease);
 }
-.shuffling .name-main { opacity: 0.6; filter: blur(1px); }
-
-.actions { display: flex; justify-content: center; gap: 10px; margin-top: 16px; }
-.icon-btn {
-  font-family: inherit;
-  font-size: 0.9rem;
-  padding: 7px 16px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text);
-  cursor: pointer;
-  transition: background 0.2s;
+[data-mode="series"] .disc { border-radius: 24%; }
+[data-mode="music"] .disc { border-radius: 50%; rotate: var(--turn, 0deg); }
+/* রেকর্ডের মাঝের লেবেল আর ফুটো */
+.disc::after {
+  content: "";
+  position: absolute;
+  inset: 36%;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(circle, var(--bg) 11%, transparent 12%), linear-gradient(120deg, color-mix(in oklch, var(--btn) 45%, var(--tint)) 50%, var(--tint-2) 50%);
+  transition: opacity 0.4s;
 }
-.icon-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.15); }
-.icon-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+[data-mode="music"] .disc::after { opacity: 1; }
+.stage.shuffling .disc { scale: 0.95; }
 
-/* ===== বড় বাটন ===== */
+.stage > :not(.disc) { position: relative; }
+
+/* ===== নাম ===== */
+.name-display { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 20px 0; transition: opacity 0.2s; }
+.name-main {
+  font: 700 clamp(2.6rem, 12cqi, 5rem)/1.16 "Bricolage Grotesque", "Anek Bangla", sans-serif;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+.name-main.long { font-size: clamp(2.1rem, 8.5cqi, 3.6rem); }
+.name-main:lang(bn) { letter-spacing: 0; line-height: 1.25; }
+.name-meaning { font-size: 1.15rem; margin-top: 8px; }
+.placeholder { font-size: 1.3rem; color: var(--muted); }
+
+.pop { animation: rise 0.6s var(--ease); }
+@keyframes rise { from { transform: translateY(14px); opacity: 0; } }
+.shuffling .name-display { opacity: 0.4; }
+
+/* ===== বোতাম ===== */
+.actions { display: flex; gap: 10px; }
 .generate-btn {
-  width: 100%;
-  font-family: inherit;
+  min-height: 56px;
+  padding: 8px 32px;
+  border-radius: 28px;
   font-size: 1.2rem;
   font-weight: 600;
-  padding: 16px;
-  border: none;
-  border-radius: 14px;
-  color: white;
-  cursor: pointer;
-  background: linear-gradient(135deg, var(--accent-1), var(--accent-3));
-  background-size: 200% 200%;
-  box-shadow: 0 10px 30px rgba(127, 90, 240, 0.4);
-  transition: transform 0.15s ease, box-shadow 0.2s ease, background-position 0.5s ease;
+  background: var(--btn);
+  color: var(--btn-ink);
+  box-shadow: inset 0 1.5px 1px rgb(255 255 255 / 0.6);
+  transition: transform 0.2s var(--ease);
 }
-.generate-btn:hover { transform: translateY(-2px); background-position: 100% 0; box-shadow: 0 14px 36px rgba(255, 106, 136, 0.45); }
-.generate-btn:active { transform: translateY(1px) scale(0.99); }
-
-.hint { text-align: center; color: var(--muted); font-size: 0.85rem; margin-top: 10px; }
-kbd {
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  padding: 1px 6px;
-  font-family: inherit;
-}
-
-/* ===== তালিকা ===== */
-.lists { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 28px; }
-.list-box {
-  background: rgba(0, 0, 0, 0.2);
-  border-radius: 14px;
-  padding: 16px;
-}
-.list-box h2 {
-  font-size: 1rem;
-  font-weight: 600;
-  margin-bottom: 10px;
+.icon-btn {
+  min-height: 56px;
+  padding: 8px 20px;
+  border-radius: 28px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 8px;
+  font-weight: 500;
+  background: light-dark(rgb(255 255 255 / 0.75), rgb(14 24 28 / 0.55));
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: transform 0.2s var(--ease);
 }
-.list-box ul { list-style: none; max-height: 180px; overflow-y: auto; }
-.list-box li {
-  padding: 6px 10px;
-  border-radius: 8px;
-  font-size: 0.95rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.list-box li:nth-child(odd) { background: rgba(255, 255, 255, 0.04); }
-.list-box li.empty { color: var(--muted); background: none; font-size: 0.9rem; }
-.remove-fav {
-  background: none;
-  border: none;
-  color: var(--muted);
-  cursor: pointer;
-  font-size: 1rem;
-}
-.remove-fav:hover { color: var(--accent-1); }
-.clear-btn {
-  font-family: inherit;
-  font-size: 0.75rem;
-  background: none;
-  border: 1px solid var(--border);
-  color: var(--muted);
-  border-radius: 6px;
-  padding: 2px 8px;
-  cursor: pointer;
-}
-.clear-btn:hover { color: var(--text); }
+#favBtn[aria-pressed="true"] svg { fill: currentColor; }
+
+/* ===== বাছাই আর তালিকা ===== */
+.options { padding: 8px 0 0 8px; display: flex; flex-direction: column; gap: 24px; }
+h2 { font-size: 1rem; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
+
+.list-box { padding: 12px 8px; }
+.list-box h2 { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin: 0; border-bottom: 1px solid var(--line); }
+.list-box ul { list-style: none; max-height: 264px; overflow-y: auto; }
+.list-box li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-bottom: 1px solid var(--line); }
+.list-box li small { font-size: 0.9rem; color: var(--muted); margin-left: auto; text-align: right; }
+.list-box li.empty { color: var(--muted); border: 0; }
+.clear-btn { min-height: 44px; padding: 0 8px; font-weight: 500; }
+.remove-fav { width: 44px; height: 44px; flex-shrink: 0; color: var(--muted); }
 
 /* ===== ছোট নোটিফিকেশন ===== */
 .toast {
   position: fixed;
-  bottom: 30px;
+  bottom: 24px;
   left: 50%;
-  transform: translateX(-50%) translateY(100px);
-  background: #fff;
-  color: #222;
+  max-width: calc(100vw - 32px);
   padding: 10px 22px;
-  border-radius: 999px;
-  font-weight: 600;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
-  transition: transform 0.3s ease;
+  border-radius: 24px;
+  font-weight: 500;
+  background: var(--text);
+  color: var(--bg);
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 16px);
+  transition: transform 0.35s var(--ease), opacity 0.35s, visibility 0.35s;
 }
-.toast.show { transform: translateX(-50%) translateY(0); }
+.toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+
+@media (hover: hover) {
+  .tool:hover, .chip:not(.mode, [aria-pressed="true"]):hover { background: var(--tint); }
+  .mode:not([aria-pressed="true"]):hover i { background: var(--tint); }
+  .clear-btn:hover, .remove-fav:hover { color: var(--text); }
+}
 
 /* ===== মোবাইলের জন্য ===== */
-@media (max-width: 560px) {
-  .card { padding: 26px 18px; }
-  h1 { font-size: 1.5rem; }
-  .name-main { font-size: 1.9rem; }
-  .lists { grid-template-columns: 1fr; }
-  .label { width: 100%; }
+@media (max-width: 800px) {
+  body { padding: 10px 16px 48px; }
+  .modes { gap: 20px; margin: 6px 0 16px; }
+  .mode i { width: 56px; height: 56px; }
+  main { grid-template-columns: minmax(0, 1fr); }
+  .stage { min-height: 350px; padding: 18px; border-radius: 28px; }
+  .disc { width: 74cqi; right: -26cqi; }
+  .options { padding: 0; gap: 18px; }
+  .generate-btn { flex: 1; padding: 8px 12px; }
+  .icon-btn { width: 56px; padding: 0; justify-content: center; }
+  /* ছোট পর্দায় শুধু আইকন; লেখাটা screen reader-এর জন্য থাকে */
+  .icon-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root, *, *::before, *::after { animation: none !important; transition: none !important; }
 }
