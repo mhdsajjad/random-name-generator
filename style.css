@@ -35,7 +35,7 @@ body {
   position: relative;
   max-width: 1080px;
   margin: 0 auto;
-  padding: 20px 24px 64px;
+  padding: 20px 24px 28px;
 }
 /* পেছনে জনরার রঙের নরম আভা */
 body::before {
@@ -68,6 +68,14 @@ h1 { font: 700 1.5rem/1.3 "Bricolage Grotesque", "Anek Bangla", sans-serif; marg
   font-weight: 500;
   transition: background-color 0.2s, transform 0.2s var(--ease);
 }
+
+/* রেকর্ড বোতাম: লাল বিন্দু, চললে পুরোটা লাল */
+.rec { display: flex; align-items: center; gap: 8px; padding: 0 16px; }
+.rec i { width: 12px; height: 12px; border-radius: 50%; background: oklch(0.62 0.21 25); }
+.rec[aria-pressed="true"] { background: oklch(0.55 0.2 25); color: #fff; }
+.rec[aria-pressed="true"] i { background: #fff; animation: blink 1.6s ease-in-out infinite; }
+.rec:disabled { cursor: progress; }
+@keyframes blink { 50% { opacity: 0.35; } }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip {
@@ -107,7 +115,7 @@ main { display: grid; grid-template-columns: 1.7fr 1fr; gap: 20px; }
   position: relative;
   overflow: hidden;
   container-type: inline-size; /* ভেতরের cqi মাপ মঞ্চের চওড়া থেকে */
-  min-height: clamp(300px, var(--screen) - 218px, 540px); /* বোতাম যেন স্ক্রল ছাড়াই দেখা যায় */
+  min-height: clamp(300px, var(--screen) - 224px, 540px); /* বোতাম যেন স্ক্রল ছাড়াই দেখা যায় */
   padding: 24px 28px 28px;
   border-radius: 32px;
   display: flex;
@@ -131,8 +139,9 @@ main { display: grid; grid-template-columns: 1.7fr 1fr; gap: 20px; }
     inset 0 0 0 1px var(--line),
     inset 0 0 0 4cqi var(--tint-2), inset 0 0 0 calc(4cqi + 1px) var(--line),
     inset 0 0 0 9cqi var(--tint), inset 0 0 0 calc(9cqi + 1px) var(--line);
-  transition: border-radius 0.7s var(--ease), scale 0.7s var(--ease), rotate 1.4s var(--ease);
+  transition: border-radius 0.7s var(--ease), opacity 0.7s, scale 0.7s var(--ease), rotate 1.4s var(--ease);
 }
+[data-mode="talk"] .disc { border-radius: 8% 50% 50% 50%; opacity: 0.5; } /* ওপরে বাক্য থাকে, তাই হালকা */
 [data-mode="series"] .disc { border-radius: 24%; }
 [data-mode="music"] .disc { border-radius: 50%; rotate: var(--turn, 0deg); }
 /* রেকর্ডের মাঝের লেবেল আর ফুটো */
@@ -161,6 +170,9 @@ main { display: grid; grid-template-columns: 1.7fr 1fr; gap: 20px; }
 }
 .name-main.long { font-size: clamp(2.1rem, 8.5cqi, 3.6rem); }
 .name-main:lang(bn) { letter-spacing: 0; line-height: 1.25; }
+/* আড্ডার পুরো বাক্য: এক নজরে পড়ার মতো বড় */
+.name-main.line { font-size: clamp(1.75rem, 6.6cqi, 3rem); line-height: 1.38; max-width: 19em; white-space: pre-line; cursor: pointer; }
+.name-main.line.long { font-size: clamp(1.5rem, 5.4cqi, 2.5rem); }
 .name-meaning { font-size: 1.15rem; margin-top: 8px; }
 .placeholder { font-size: 1.3rem; color: var(--muted); }
 
@@ -195,43 +207,119 @@ main { display: grid; grid-template-columns: 1.7fr 1fr; gap: 20px; }
 }
 #favBtn[aria-pressed="true"] svg { fill: currentColor; }
 
-/* ===== ভলিউম: বাঁয়ে সংখ্যা, ডানে খাড়া বার ===== */
-.stage.volume { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-evenly; gap: 24px; }
-body[data-mode="volume"] { padding-bottom: 12px; } /* হুইল এখানে স্ক্রল করে না, তাই সব এক পর্দায় */
-.volume > div { min-width: 5.5em; max-width: 26em; }
-.volume .name-main { font-size: clamp(3.4rem, 17cqi, 8rem); font-variant-numeric: tabular-nums; }
-.volume input {
+/* ===== ভয়েস: গোলটা গলার জোরে (--lvl) বড় হয়, লেখাটা হাতেও ঠিক করা যায় ===== */
+textarea, dialog input { font: inherit; color: inherit; border: 0; background: none; }
+[data-mode="voice"] .disc { border-radius: 50%; opacity: calc(0.5 + var(--lvl, 0) * 0.5); scale: calc(0.92 + var(--lvl, 0) * 0.2); transition: scale 0.14s, opacity 0.14s; }
+#voiceStatus { color: var(--muted); font-weight: 500; max-width: 34em; }
+#banglish { font: 700 clamp(1.75rem, 6.6cqi, 3rem)/1.38 "Bricolage Grotesque", "Anek Bangla", sans-serif; width: 100%; max-width: none; margin: auto 0; padding: 12px 0; resize: none; outline: none; cursor: text; field-sizing: content; min-height: 0; max-height: 330px; scrollbar-width: thin; transition: opacity 0.2s; }
+#banglish.long { font-size: clamp(1.5rem, 5.4cqi, 2.3rem); }
+#banglish.longer { font-size: clamp(1.25rem, 4cqi, 1.6rem); }
+.shuffling #banglish { opacity: 0.45; }
+textarea::placeholder { color: var(--muted); opacity: 0.75; }
+#micBtn { display: flex; align-items: center; justify-content: center; gap: 10px; }
+#micBtn[aria-pressed="true"] { background: oklch(0.55 0.2 25); color: #fff; }
+.heard { flex: 1 1 0; min-height: 150px; display: flex; flex-direction: column; }
+.heard h2 { margin: 0; align-self: center; }
+#bangla { flex: 1; min-height: 60px; padding: 10px 0; resize: none; outline: none; line-height: 1.6; scrollbar-width: thin; }
+.list-tabs:has(+ #bangla:focus-visible) { box-shadow: 0 2px 0 var(--ink); }
+.auto { display: flex; align-items: center; gap: 10px; min-height: 44px; border-top: 1px solid var(--line); cursor: pointer; }
+.auto input { width: 20px; height: 20px; accent-color: var(--ink); }
+
+/* নিজের স্টাইল / শব্দের জানালা */
+dialog { width: min(440px, 100vw - 24px); margin: auto; padding: 24px; border: 0; border-radius: 32px; color: var(--text); background: linear-gradient(150deg, var(--bg), var(--tint) 80%); box-shadow: inset 0 0 0 1px var(--line), var(--shadow); }
+dialog::backdrop { background: rgb(8 24 30 / 0.45); backdrop-filter: blur(6px); }
+dialog h2 { font-size: 1.4rem; color: var(--ink); }
+dialog input, dialog textarea { width: 100%; min-height: 48px; margin: 4px 0 14px; padding: 10px 16px; border-radius: 18px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); resize: vertical; }
+dialog :is(input, textarea):focus-visible { outline: 2.5px solid var(--ink); }
+#bookList { list-style: none; margin-top: 14px; max-height: 200px; overflow-y: auto; }
+#bookList li { display: flex; border-top: 1px solid var(--line); }
+
+/* ===== পিসি: ভলিউম আর ব্রাইটনেস, প্রতিটায় সংখ্যা আর খাড়া বার ===== */
+.stage.pc { grid-column: 1 / -1; display: grid; grid-template: minmax(0, 1fr) auto / 1fr 1fr; gap: 16px 28px; }
+body[data-mode="pc"] { padding-bottom: 12px; } /* হুইল এখানে স্ক্রল করে না, তাই সব এক পর্দায় */
+.dial { display: flex; align-items: center; justify-content: space-evenly; gap: 16px; }
+.dial > div { min-width: 26cqi; }
+.dial h2 { font-size: 1.15rem; margin: 0; }
+.dial .name-main { font-size: clamp(2rem, 11cqi, 6.4rem); font-variant-numeric: tabular-nums; }
+#pcOff { grid-column: 1 / -1; max-width: 40em; }
+.dial input {
   appearance: none;
   writing-mode: vertical-lr; /* খাড়া স্লাইডার */
   direction: rtl; /* নিচে ০, ওপরে ১০০ */
   align-self: stretch;
   flex-shrink: 0;
-  width: clamp(88px, 20cqi, 150px);
+  width: clamp(56px, 13cqi, 130px);
   border-radius: 30px;
   overflow: hidden;
   cursor: pointer;
   touch-action: none;
-  background: linear-gradient(to top, var(--btn) var(--v, 0%), var(--glass) 0);
+  background: linear-gradient(to top, var(--fill, var(--btn)) var(--v, 0%), var(--glass) 0);
   box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
 }
-.volume input:disabled { opacity: 0.45; cursor: not-allowed; }
-.volume input:focus-visible { outline: 2.5px solid var(--ink); outline-offset: 2px; }
+#brightness input { --fill: oklch(0.88 0.13 92); }
+.dial input:disabled { opacity: 0.45; cursor: not-allowed; }
+.dial input:focus-visible { outline: 2.5px solid var(--ink); outline-offset: 2px; }
 /* হাতল লাগে না, পুরো বারটাই ধরা যায় */
-.volume input::-webkit-slider-thumb { appearance: none; width: 1px; height: 1px; opacity: 0; }
-.volume input::-moz-range-thumb { width: 1px; height: 1px; opacity: 0; border: 0; }
-.volume input::-moz-range-track { background: none; }
+.dial input::-webkit-slider-thumb { appearance: none; width: 1px; height: 1px; opacity: 0; }
+.dial input::-moz-range-thumb { width: 1px; height: 1px; opacity: 0; border: 0; }
+.dial input::-moz-range-track { background: none; }
 
-/* ===== বাছাই আর তালিকা ===== */
-.options { padding: 8px 0 0 8px; display: flex; flex-direction: column; gap: 24px; }
+/* ===== পাশের কাচ: মঞ্চের যমজ, ভেতরে বাছাই আর তালিকা ===== */
+.panel {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px 18px 10px;
+  border-radius: 32px;
+  background: linear-gradient(210deg, var(--glass), var(--tint) 75%);
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
+}
 h2 { font-size: 1rem; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
 
-.list-box { padding: 12px 8px; }
-.list-box h2 { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin: 0; border-bottom: 1px solid var(--line); }
-.list-box ul { list-style: none; max-height: 264px; overflow-y: auto; }
-.list-box li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-bottom: 1px solid var(--line); }
-.list-box li small { font-size: 0.9rem; color: var(--muted); margin-left: auto; text-align: right; }
-.list-box li.empty { color: var(--muted); border: 0; }
-.clear-btn { min-height: 44px; padding: 0 8px; font-weight: 500; }
+/* বাছাই = ছোট কাচের পুঁতি, প্রতিটা নিজের রঙে (--h) */
+.orbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 12px 4px; }
+/* মিউজিকে গান/ব্যান্ড আর ভাষা পাশাপাশি, যাতে এক পর্দায় ধরে */
+.pair { display: flex; flex-direction: column; gap: 18px; }
+@container (min-width: 290px) {
+  [data-mode="music"] .pair { display: grid; grid-template-columns: 2fr 3fr; gap: 10px; }
+  [data-mode="music"] .pair .orbs { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+}
+.chip.orb { padding: 0; border-radius: 14px; background: none; box-shadow: none; font-size: 0.95rem; line-height: 1.25; }
+.orb i {
+  width: 46px;
+  height: 46px;
+  margin: 4px auto 7px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: 600 1.15rem/1 "Hind Siliguri", sans-serif;
+  color: light-dark(oklch(0.36 0.1 var(--h)), oklch(0.95 0.04 var(--h)));
+  background:
+    radial-gradient(circle at 34% 24%, light-dark(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.3)), transparent 46%),
+    light-dark(oklch(0.87 0.085 var(--h)), oklch(0.47 0.09 var(--h)));
+  box-shadow: inset 0 0 0 1px var(--line), inset 0 -5px 9px -4px light-dark(oklch(0.7 0.12 var(--h) / 0.55), oklch(0.75 0.12 var(--h) / 0.4));
+  transition: scale 0.3s var(--ease), outline-color 0.25s;
+  outline: 2.5px solid transparent;
+  outline-offset: 2.5px;
+}
+.orb span { display: block; }
+.orb:not([aria-pressed="true"]) span { font-weight: 500; }
+.chip.orb[aria-pressed="true"] { background: none; box-shadow: none; }
+.orb[aria-pressed="true"] i { outline-color: light-dark(oklch(0.5 0.13 var(--h)), oklch(0.82 0.11 var(--h))); }
+
+/* আগের কথা আর সেভ করা: এক জায়গায়, ভেতরেই স্ক্রল হয় */
+.lists { flex: 1 1 0; min-height: 120px; display: flex; flex-direction: column; }
+.list-tabs { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); }
+.list-tabs .chip { padding: 0; margin-right: 18px; border-radius: 0; background: none; color: var(--muted); font-weight: 600; box-shadow: none; }
+.list-tabs .chip[aria-pressed="true"] { color: var(--ink); box-shadow: 0 2px 0 var(--ink); }
+#list { flex: 1 1 0; min-height: 0; overflow-y: auto; list-style: none; scrollbar-width: thin; }
+#list li { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
+#list li:last-child { border: 0; }
+#list li.empty { min-height: 44px; color: var(--muted); }
+#list small { font-size: 0.9rem; color: var(--muted); max-width: 45%; text-align: right; }
+.again { flex: 1; min-width: 0; min-height: 44px; padding: 8px 0; text-align: left; line-height: 1.4; }
+.clear-btn { min-height: 44px; font-weight: 500; }
 .remove-fav { width: 44px; height: 44px; flex-shrink: 0; color: var(--muted); }
 
 /* ===== ছোট নোটিফিকেশন ===== */
@@ -253,7 +341,9 @@ h2 { font-size: 1rem; font-weight: 600; color: var(--muted); margin-bottom: 8px;
 .toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
 
 @media (hover: hover) {
-  .tool:hover, .chip:not(.mode, [aria-pressed="true"]):hover { background: var(--tint); }
+  .tool:not(.rec[aria-pressed="true"]):hover, .script .chip:not([aria-pressed="true"]):hover { background: var(--tint); }
+  .orb:hover i { scale: 1.07; }
+  .list-tabs .chip:hover, .again:hover { color: var(--ink); }
   .mode:not([aria-pressed="true"]):hover i { background: var(--tint); }
   .clear-btn:hover, .remove-fav:hover { color: var(--text); }
 }
@@ -273,22 +363,27 @@ h2 { font-size: 1rem; font-weight: 600; color: var(--muted); margin-bottom: 8px;
 /* ফোন, খাড়া ট্যাবলেট, পাশে রাখা জানালা: এক কলাম */
 @media (max-width: 639px), (max-width: 899px) and (min-height: 561px) {
   body { padding: 10px 16px 48px; }
-  .modes { gap: clamp(6px, 4vw, 20px); margin: 6px 0 16px; }
-  .mode i { width: 56px; height: 56px; }
-  .mode span { min-width: min(72px, 17vw); }
-  main { grid-template-columns: minmax(0, 1fr); }
+  .modes { gap: clamp(2px, 1.6vw, 20px); margin: 6px 0 16px; }
+  .mode i { width: clamp(38px, 12vw, 56px); height: auto; aspect-ratio: 1; }
+  .mode span { min-width: 0; font-size: clamp(0.7rem, 3.6vw, 1em); }
+  .tool { padding: 0 8px; }
+  main { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .stage { min-height: clamp(300px, 46svh, 520px); padding: 18px; border-radius: 28px; }
-  .stage.volume { min-height: clamp(300px, 100svh - 200px, 680px); } /* নিচে আর কিছু নেই, তাই লম্বা */
-  .options { padding: 0; gap: 18px; }
+  .stage.pc { min-height: clamp(300px, 100svh - 200px, 680px); } /* নিচে আর কিছু নেই, তাই লম্বা */
+  .panel { border-radius: 28px; }
+  .lists { flex: none; }
+  #list { flex: none; max-height: 264px; }
 }
-/* এক কলাম, কিন্তু চওড়া (ট্যাবলেট, অর্ধেক পর্দা): বাছাই আর তালিকা পাশাপাশি */
+/* সরু হলে সংখ্যার নিচে বার */
+@container (max-width: 520px) {
+  .dial { flex-direction: column; align-items: stretch; text-align: center; }
+  .dial input { flex: 1; width: 100%; }
+}
+/* এক কলাম, কিন্তু চওড়া (ট্যাবলেট, অর্ধেক পর্দা) */
 @media (min-width: 600px) and (max-width: 899px) and (min-height: 561px) {
   body { padding: 16px 24px 48px; }
-  main { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .stage, .options { grid-column: 1 / -1; }
   .stage { padding: 24px 28px 28px; }
-  .options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
-  .group.wide { grid-column: 1 / -1; }
+  .panel { padding: 22px 26px 12px; }
 }
 
 /* খাটো পর্দা (আড়াআড়ি ফোন): জেনারেটরের বোতাম ওপরের বারে উঠে যায় */
@@ -301,13 +396,25 @@ h2 { font-size: 1rem; font-weight: 600; color: var(--muted); margin-bottom: 8px;
   .mode span { min-width: 0; }
   main { margin-top: 10px; }
   .stage { align-self: start; min-height: clamp(240px, 100svh - 76px, 420px); padding: 16px 20px 18px; border-radius: 26px; }
-  .options { gap: 14px; }
+  .panel { border-radius: 26px; padding-top: 14px; gap: 14px; }
+}
+/* খাটো কিন্তু চওড়া জানালা: পাশের কাচ লম্বা হলেও মঞ্চের বোতাম পর্দায় থাকে */
+@media (min-width: 900px) and (max-height: 720px) { .stage:not(.pc) { align-self: start; } }
+/* খুব সরু বা খুব খাটো: রেকর্ড বোতামে শুধু লাল বিন্দু */
+@media (max-width: 359px), (max-width: 1199px) and (max-height: 560px) {
+  h1 { font-size: 1.25rem; }
+  .top { gap: 2px; }
+  .rec { width: 44px; justify-content: center; }
+  .rec span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 /* ছোট আড়াআড়ি ফোনে শিরোনামের জায়গা নেই: শুধু screen reader-এর জন্য রাখি */
-@media (min-width: 640px) and (max-width: 899px) and (max-height: 560px) {
+@media (min-width: 640px) and (max-width: 1199px) and (max-height: 560px) {
   h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .top { justify-content: flex-end; }
-  .modes { left: 20px; translate: none; }
+  .modes { left: 20px; translate: none; gap: 6px; }
+}
+@media (min-width: 640px) and (max-width: 739px) and (max-height: 560px) {
+  .mode:not([aria-pressed="true"]) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
 /* বড় মনিটর: লেখা, বোতাম, ফাঁক সব একই অনুপাতে বড় */
@@ -315,8 +422,8 @@ h2 { font-size: 1rem; font-weight: 600; color: var(--muted); margin-bottom: 8px;
 @media (min-width: 2300px) and (min-height: 1050px) { :root { --zoom: 1.6; } }
 @media (min-width: 3400px) and (min-height: 1600px) { :root { --zoom: 2.3; } }
 
-/* ফোন থেকে পিসির ভলিউম ধরা যায় না, তাই ট্যাবটা লুকাই */
-@media (hover: none) { .mode[data-value="volume"] { display: none; } }
+/* ফোন থেকে পিসি ধরা যায় না, তাই ট্যাব, রেকর্ড বোতাম আর Claude-এর অংশ লুকাই */
+@media (hover: none) { .mode[data-value="pc"], .rec, [data-claude] { display: none !important; } }
 
 @media (prefers-reduced-motion: reduce) {
   :root, *, *::before, *::after { animation: none !important; transition: none !important; }

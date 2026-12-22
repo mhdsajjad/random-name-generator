@@ -17,7 +17,7 @@ const GENRES = {
   music: {
     rock: { bn: "রক", en: "Rock", h: 30 },
     metal: { bn: "মেটাল", en: "Metal", h: 265 },
-    indie: { bn: "ইন্ডি ও অল্টারনেটিভ", en: "Indie & alternative", h: 215 },
+    indie: { bn: "ইন্ডি", en: "Indie", h: 215 },
     pop: { bn: "পপ", en: "Pop", h: 350 },
     folk: { bn: "ফোক", en: "Folk", h: 140 },
     hiphop: { bn: "হিপ-হপ", en: "Hip-hop", h: 75 },
