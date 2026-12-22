@@ -1,31 +1,41 @@
 // বাংলা অক্ষর → Banglish। bangla-banglish অ্যাপ থেকে আনা, নিয়ম একই।
-const IV={'অ':'o','আ':'a','ই':'i','ঈ':'i','উ':'u','ঊ':'u','ঋ':'ri','এ':'e','ঐ':'oi','ও':'o','ঔ':'ou'};
+const V={'অ':'o','আ':'a','ই':'i','ঈ':'i','উ':'u','ঊ':'u','ঋ':'ri','এ':'e','ঐ':'oi','ও':'o','ঔ':'ou'};
 const VS={'া':'a','ি':'i','ী':'i','ু':'u','ূ':'u','ৃ':'ri','ে':'e','ৈ':'oi','ো':'o','ৌ':'ou'};
-const C={'ক':'k','খ':'kh','গ':'g','ঘ':'gh','ঙ':'ng','চ':'ch','ছ':'chh','জ':'j','ঝ':'jh','ঞ':'n','ট':'t','ঠ':'th','ড':'d','ঢ':'dh','ণ':'n','ত':'t','থ':'th','দ':'d','ধ':'dh','ন':'n','প':'p','ফ':'f','ব':'b','ভ':'bh','ম':'m','য':'j','র':'r','ল':'l','শ':'sh','ষ':'sh','স':'s','হ':'h','ড়':'r','ঢ়':'rh','য়':'y','ৎ':'t'};
-const NUKTA={'ড':'r','ঢ':'rh','য':'y'};
-const MISC={'ং':'ng','ঃ':'h','ঁ':'','।':'.'};
+const C={'ক':'k','খ':'kh','গ':'g','ঘ':'gh','ঙ':'ng','চ':'ch','ছ':'ch','জ':'j','ঝ':'jh','ঞ':'n','ট':'t','ঠ':'th','ড':'d','ঢ':'dh','ণ':'n','ত':'t','থ':'th','দ':'d','ধ':'dh','ন':'n','প':'p','ফ':'f','ব':'b','ভ':'bh','ম':'m','য':'j','র':'r','ল':'l','শ':'sh','ষ':'sh','স':'s','হ':'h','\u09DC':'r','\u09DD':'rh','\u09DF':'y'};
+const MISC={'ং':'ng','ঃ':'h','ৎ':'t','ঁ':'','্':'','\u09BC':'','ৗ':'','।':'.'};
 const DIG='০১২৩৪৫৬৭৮৯';
-const isB=ch=>ch&&ch>='\u0980'&&ch<='\u09FF';
-function toBanglish(s){
-  let out='',yf=false; // yf: আগের ব্যঞ্জনের পরে য-ফলা এলে য=y
-  for(let i=0;i<s.length;i++){
-    let ch=s[i];
+// ড়/ঢ়/য় দুইভাবে লেখা যায়; এক রকম করি
+const clean=s=>s.normalize('NFC').replace(/ড\u09BC/g,'\u09DC').replace(/ঢ\u09BC/g,'\u09DD').replace(/য\u09BC/g,'\u09DF').replace(/[\u200C\u200D]/g,'');
+const toBanglish=s=>clean(s).replace(/[\u0980-\u09FF।]+/g,oneWord);
+// Documents/Banglish টুলের (banglish.cs) একই নিয়ম, তাই বলা আর লেখায় বানান এক হয়
+function oneWord(w){
+  let out='',vowel=false,silent=false,firstYa=false;
+  for(let i=0;i<w.length;i++){
+    const ch=w[i];
     if(DIG.includes(ch)){out+=DIG.indexOf(ch);continue}
-    if(IV[ch]!==undefined){out+=IV[ch];continue}
-    if(MISC[ch]!==undefined){out+=MISC[ch];continue}
-    if(C[ch]!==undefined){
-      let r=(yf&&ch==='য')?'y':C[ch];yf=false;
-      if(s[i+1]==='\u09BC'&&NUKTA[ch]){r=NUKTA[ch];i++}
-      const n=s[i+1];
-      if(n==='্'){out+=r;i++;yf=s[i+1]==='য'}
-      else if(VS[n]!==undefined){out+=r+VS[n];i++}
-      else if(!isB(n)||n==='ং'||n==='ঃ'||n==='ঁ'){out+=r+(n&&isB(n)?'o':'')}
-      else out+=r+'o';
+    if((V[ch]??VS[ch])!==undefined){out+=V[ch]??VS[ch];vowel=true;continue}
+    if(C[ch]===undefined){out+=MISC[ch]??ch;continue}
+    const r=silent?'':C[ch],ya=silent&&firstYa,joined=w[i-1]==='্',n=w[i+1];
+    silent=firstYa=false;
+    if(n==='্'){
+      const after=w[i+2];
+      out+=r;
+      if(after==='য'||after==='ব'){ // য-ফলা, ব-ফলা: সত্যি → sotti
+        if(vowel)out+=r;
+        else firstYa=after==='য';
+        silent=true;
+      }
+      i++;
       continue;
     }
-    out+=ch;
+    if(VS[n]!==undefined){out+=r+VS[n];vowel=true;i++;continue}
+    const last=/^[ঁ।]*$/.test(w.slice(i+1));
+    // অনুচ্চারিত অ: শেষে বা পরের অক্ষরে স্বর থাকলে বাদ (করছি → korchi)
+    const o=ya?'e':last?(joined||!vowel?'o':''):!vowel||joined?'o':C[n]!==undefined&&VS[w[i+2]]!==undefined?'':'o';
+    out+=r+o;
+    if(o)vowel=true;
   }
-  return out;
+  return out.replace(/chch/g,'cch');
 }
 
 // ---------- ইংরেজি শব্দ ফিরিয়ে আনা ----------
@@ -48,26 +58,64 @@ const addWords=src=>{for(const k in src)BASE[skel(k)]=src[k]};
 addWords(BUILTIN);
 let own={}; // নিজের শেখানো শব্দ, সবার আগে
 const setOwnWords=o=>{own=o};
-// বড় তালিকা (words.js, ৪৮০ KB) শুধু ভয়েস ট্যাব খুললে নামে
-async function loadWords(){await import('./words.js');addWords(window.WORDS);addWords(BUILTIN)}
-function lookup(d,k){
+// নিজের বানান: বাংলা → Banglish (PAIRS), শব্দের শেষ (ENDINGS), ভুল → ঠিক (FIXES); spell-words.js থেকে
+let pairs=new Map(),endings=new Map(),fixes=new Map(),english=new Set(),verbs=new Set();
+const toMap=text=>new Map(text.split('\n').map(l=>l.split('=')).map(([k,v])=>[clean(k),v]));
+// বড় তালিকা দুইটা (৬০০ KB) শুধু বাংলিশ ট্যাব খুললে নামে
+async function loadWords(){
+  const [L]=await Promise.all([import('./spell-words.js'),import('./words.js')]);
+  addWords(window.WORDS);addWords(BUILTIN);
+  pairs=toMap(L.PAIRS);endings=toMap(L.ENDINGS);fixes=toMap(L.FIXES);
+  fixes.delete('ace'); // আসল ইংরেজি শব্দ
+  english=new Set((L.ENGLISH+' '+L.EXTRA).toLowerCase().split(' '));
+  verbs=new Set(L.VERBS.split(' ').filter(w=>!english.has(w)));
+}
+// ভুল বানান → নিজের পছন্দের বানান (kemon → kmon); শুধু জানা ভুলগুলো, আন্দাজে কিছু না
+const tidy=text=>text.replace(/[A-Za-z']+/g,w=>{
+  const r=fixes.get(w.toLowerCase());
+  return !r||r.toLowerCase()===w.toLowerCase()?w:/^[A-Z]/.test(w)?r[0].toUpperCase()+r.slice(1):r;
+});
+function lookup(d,k,end=s=>SUFEN[s]||toBanglish(s)){
   if(d(k))return d(k);
-  for(const s of SUF)if(k.endsWith(s)&&d(k.slice(0,-s.length)))return d(k.slice(0,-s.length))+'-'+(SUFEN[s]||toBanglish(s));
+  for(const s of SUF)if(k.endsWith(s)&&d(k.slice(0,-s.length)))return d(k.slice(0,-s.length))+'-'+end(s);
   return null;
 }
-// বাংলা লেখা → Banglish; ২-৩ শব্দের জোড়া (ওপেন এআই) আগে মেলাই
-function convert(text){
-  const U={};for(const k in own)U[skel(k)]=own[k];
-  const d=k=>{k=skel(k);return U[k]||BASE[k]},w=text.split(/\s+/).filter(Boolean),out=[];let i=0;
-  while(i<w.length){
-    let hit=false;
-    for(let L=Math.min(3,w.length-i);L>=1&&!hit;L--){
-      const en=lookup(d,w.slice(i,i+L).map(norm).join(' '));
-      if(en){out.push(en);i+=L;hit=true}
-    }
-    if(!hit){out.push(toBanglish(w[i]));i++}
+const base=k=>BASE[skel(k)];
+function mine(k){ // নিজের তালিকা; শেষ জুড়েও: বন্ধুরা → bondhura
+  k=clean(k);
+  if(pairs.has(k))return pairs.get(k);
+  for(let i=k.length-1;i>0;i--){
+    const stem=k.slice(0,i),end=endings.get(k.slice(i));
+    if(end&&pairs.has(stem)&&!base(stem))return pairs.get(stem)+end;
+  }
+}
+// ১-৩ শব্দের দল ধরে find(কথা, কয় শব্দ) খোঁজে, না পেলে rest(শব্দ); শেষের দাঁড়ি-কমা থাকে
+function each(text,find,rest,dot){
+  const w=text.split(/\s+/).filter(Boolean),out=[];
+  for(let i=0;i<w.length;){
+    let L=Math.min(3,w.length-i),hit;
+    for(;L>=1;L--)if(hit=find(w.slice(i,i+L).map(norm).join(' '),L))break;
+    if(hit){out.push(hit+(w[i+L-1].match(/[।,?!.]+$/)?.[0]??'').replaceAll('।',dot));i+=L}
+    else out.push(rest(w[i++]));
   }
   return out.join(' ');
 }
+function ownWords(){
+  const U={};for(const k in own)U[skel(k)]=own[k];
+  return k=>U[skel(k)];
+}
+// বাংলা লেখা → Banglish; ২-৩ শব্দের জোড়া (ওপেন এআই) আগে মেলাই
+function convert(text){
+  const u=ownWords();
+  return each(text,(k,L)=>lookup(u,k)||(L===1&&mine(k))||tidy(lookup(base,k)??''),w=>tidy(toBanglish(w)),'.');
+}
+// বাংলা লেখা বাংলাতেই থাকে, শুধু ইংরেজি শব্দগুলো ইংরেজি হরফে: অ্যাপটা আপডেট করছি → app-টা update করছি
+const BNEND={'ে':'এ','ের':'এর','র':'এর'};
+const PLACE=/^(Bangladesh|Dhaka|Chittagong|Chattogram|Sylhet|Khulna|Rajshahi|Barishal|Rangpur|Mymensingh|Comilla|Cumilla)$/;
+function toBangla(text){
+  const u=ownWords(),real=v=>v&&!PLACE.test(v)&&!v.split(' ').some(w=>verbs.has(w))?v:null;
+  const mineEn=k=>{const v=u(k);return v&&(/[A-Z]/.test(v)||english.has(v))?v:null};
+  return each(text,k=>lookup(mineEn,k,s=>BNEND[s]||s)||lookup(k=>real(base(k)),k,s=>BNEND[s]||s),w=>w,'।');
+}
 
-export { toBanglish, convert, norm, setOwnWords, loadWords };
+export { toBanglish, convert, toBangla, tidy, norm, setOwnWords, loadWords };

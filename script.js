@@ -58,16 +58,20 @@ const toast = $("toast");
 
 // ===== অবস্থা (state) =====
 GENRES.talk = TALK_KINDS; // কথার ধরনও জনরার মতোই বাছা যায়
-let mode = "talk"; // talk | voice | names | series | music | pc
+let mode = "talk"; // talk | voice | pick | pc
+let choice = localStorage.getItem("choice") || "all"; // "বেছে দাও"-এ কী চাই: names | series | music | all (তিনটাই)
+let focus = "names"; // তিনটাই চাইলে পাশের কাচে কোনটার বাছাই দেখাচ্ছে
+const picks = () => (choice === "all" ? ["names", "series", "music"] : [choice]);
+const view = () => (mode !== "pick" ? mode : choice === "all" ? focus : choice);
 let talkLang = localStorage.getItem("talkLang") || "bangla";
 let language = "bangla";
 let gender = "any";
 let musicKind = "songs"; // songs | bands
-let genre = "opener"; // কথায় ধরন, সিরিজ/মিউজিকে জনরা (all = সব)
+const genres = { talk: "opener", series: "all", music: "all" }; // কথায় ধরন, সিরিজ/মিউজিকে জনরা (all = সব)
 let origin = "all"; // all | bangla | english
 let script = localStorage.getItem("script") || "bn"; // সিরিজ/মিউজিকের নাম কোন অক্ষরে
 let uiLang = localStorage.getItem("uiLang") || "bn"; // বোতাম আর লেখার ভাষা
-let currentName = null; // নাম: { name, meaning }, সিরিজ/মিউজিক: { kind, genre, name, bn, artist, artistBn }
+let current = []; // মঞ্চে যা আছে (একটা বা তিনটা)। নাম: { name, meaning }, সিরিজ/মিউজিক: { kind, genre, name, bn, artist, artistBn }
 let history = [];
 let listTab = "recent"; // recent | saved
 let favorites = JSON.parse(localStorage.getItem("favNames") || "[]");
@@ -80,9 +84,12 @@ function chooseGender() {
   return gender === "any" ? pick(["male", "female"]) : gender;
 }
 
+// জিনিসটা কোন দলের: talk | names | series | music
+const groupOf = (item) => (!item.kind ? "names" : GENRES[item.kind] ? item.kind : "music");
+const onStage = (group) => current.find((item) => groupOf(item) === group);
+const make = (group) => (group === "names" ? makeName() : makeMedia(group));
+
 function makeName() {
-  if (mode === "talk") return makeTalk();
-  if (mode !== "names") return makeMedia();
   const g = chooseGender();
 
   if (language === "fantasy") {
@@ -93,26 +100,26 @@ function makeName() {
 
   const [name, meaning] = pick(NAMES[language][g]);
   // একই নাম পরপর দুবার না আসে
-  if (currentName && currentName.name === name) return makeName();
+  if (onStage("names")?.name === name) return makeName();
   return { name, meaning };
 }
 
 // আড্ডার একটা লাইন; শেষ ৫টা কথা আবার আসে না
 function makeTalk() {
   const recent = history.slice(0, 5).map((h) => h.name);
-  const name = pick(TALK[genre][talkLang].filter((line) => !recent.includes(line)));
-  return { kind: "talk", genre, name };
+  const name = pick(TALK[genres.talk][talkLang].filter((line) => !recent.includes(line)));
+  return { kind: "talk", genre: genres.talk, name };
 }
 
 // সিরিজ, গান বা ব্যান্ড: বাছা জনরা আর ভাষা থেকে একটা
-function makeMedia() {
-  const kind = mode === "series" ? "series" : musicKind;
+function makeMedia(group) {
+  const kind = group === "series" ? "series" : musicKind, genre = genres[group];
   const data = { series: SERIES, bands: BANDS, songs: SONGS }[kind];
   const pool = [];
   for (const g of genre === "all" ? Object.keys(data) : [genre]) {
     for (const o of origin === "all" ? ["bangla", "english"] : [origin]) {
       for (const [name, bn, artist, artistBn] of data[g][o]) {
-        if (currentName && currentName.name === name) continue; // পরপর একই নাম না
+        if (onStage(group)?.name === name) continue; // পরপর একই নাম না
         pool.push({ kind, genre: g, name, bn, artist, artistBn });
       }
     }
@@ -134,38 +141,55 @@ function detailOf(item) {
   return (item.label ? tr("উপাধি", "Title") : tr("অর্থ", "Meaning")) + ": " + item.meaning;
 }
 
-function showName(item, animate = true) {
-  nameDisplay.innerHTML = "";
-  if (!item) {
-    const p = document.createElement("p");
-    p.className = "placeholder";
-    p.textContent = mode === "names" ? tr("একটা নাম দরকার?", "Need a name?")
-      : mode === "series" ? tr("আজ কী দেখবেন?", "What to watch today?")
-      : tr("আজ কী শুনবেন?", "What to play today?");
-    nameDisplay.append(p);
-    return;
-  }
-  const main = document.createElement("div");
-  main.className = "name-main" + (animate ? " pop" : "");
-  main.textContent = nameOf(item);
-  main.lang = /[\u0980-\u09ff]/.test(main.textContent) ? "bn" : "en";
-  const talk = item.kind === "talk";
-  main.classList.toggle("line", talk); // পুরো বাক্য, তাই নামের চেয়ে ছোট অক্ষর
-  main.classList.toggle("long", main.textContent.length > (talk ? 60 : 15)); // লম্বা হলে আরেকটু ছোট
-  nameDisplay.append(main);
-  if (talk) return;
-  const detail = document.createElement("div");
-  detail.className = "name-meaning";
-  detail.textContent = detailOf(item);
-  nameDisplay.append(detail);
+// items: মঞ্চে যা দেখাবে; fresh: এর মধ্যে যেগুলো নতুন (শুধু সেগুলো নড়ে)
+function showItems(items, fresh = []) {
+  const many = items.length > 1;
+  stage.classList.toggle("many", many);
+  nameDisplay.replaceChildren(...items.map((item) => {
+    const main = document.createElement("div");
+    main.className = "name-main";
+    main.textContent = nameOf(item);
+    main.lang = /[\u0980-\u09ff]/.test(main.textContent) ? "bn" : "en";
+    const talk = item.kind === "talk";
+    main.classList.toggle("line", talk); // পুরো বাক্য, তাই নামের চেয়ে ছোট অক্ষর
+    main.classList.toggle("long", main.textContent.length > (talk ? 60 : 15)); // লম্বা হলে আরেকটু ছোট
+    const box = document.createElement(many ? "button" : "div"); // লেখায় চাপলে শুধু ওটা বদলায়
+    box.classList.toggle("pop", fresh.includes(item));
+    box.append(main);
+    if (!talk) {
+      const detail = document.createElement("div");
+      detail.className = "name-meaning";
+      detail.textContent = detailOf(item);
+      box.append(detail);
+    }
+    if (!many) return box;
+    box.type = "button";
+    box.title = tr("শুধু এটা বদলান", "Change only this one");
+    box.onclick = () => generate([groupOf(item)]);
+    const row = document.createElement("div"), copy = iconButton(copyBtn, tr("কপি", "Copy")), fav = iconButton(favBtn, tr("সেভ", "Save"));
+    row.className = "row";
+    row.style.setProperty("--h", item.kind ? genreLabel(item).h : HUES.names);
+    copy.onclick = () => copyItem(item);
+    fav.onclick = () => toggleFav(item);
+    fav.classList.add("fav");
+    row.append(box, copy, fav);
+    return row;
+  }));
+}
+// নিচের বড় বোতামের আইকন নিয়ে ছোট গোল বোতাম
+function iconButton(from, name) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "round";
+  btn.ariaLabel = btn.title = name;
+  btn.append(from.querySelector("svg").cloneNode(true));
+  return btn;
 }
 
-// পেজের রং: জনরার রং, না থাকলে জেনারেটরের নিজের রং
-function paint(item) {
-  const h = item?.kind ? genreLabel(item).h
-    : genre !== "all" ? GENRES[mode][genre].h
-    : { names: 200, series: 235, music: 340, voice: 200, pc: 165 }[mode];
-  root.style.setProperty("--h", h);
+// পেজের রং: মঞ্চে যা আছে তার জনরার রং, না থাকলে জেনারেটরের নিজের রং
+const HUES = { names: 200, series: 235, music: 340, voice: 200, pc: 165 };
+function paint(item = onStage(view())) {
+  root.style.setProperty("--h", item?.kind ? genreLabel(item).h : HUES[view()]);
 }
 
 function showToast(message) {
@@ -176,36 +200,40 @@ function showToast(message) {
 }
 
 // ===== নাম বানানো (একটু ঘুরিয়ে দেখানোর অ্যানিমেশনসহ) =====
-let shuffling = false;
+let timer = 0;
 let turns = 0;
-function generate() {
-  if (mode === "talk") return finish(); // কথার মাঝে অপেক্ষা নেই, সাথে সাথে আসে
-  if (shuffling) return;
-  shuffling = true;
+const turning = new Set(); // এখন যেগুলো ঘুরছে
+function generate(groups = picks()) {
+  if (mode === "talk") return finish([makeTalk()]); // কথার মাঝে অপেক্ষা নেই, সাথে সাথে আসে
+  groups.forEach((g) => turning.add(g));
+  if (timer) return;
+  if (!turning.size) return finish(picks().map(onStage)); // তিনটা থেকে একটায় এলে ঘোরার কিছু নেই
   stage.classList.add("shuffling");
   nameDisplay.setAttribute("aria-busy", "true");
   stage.style.setProperty("--turn", ++turns * 360 + "deg"); // রেকর্ড এক পাক ঘোরে
 
   let ticks = matchMedia("(prefers-reduced-motion: reduce)").matches ? 8 : 0;
-  const startMode = mode;
-  const timer = setInterval(() => {
-    ticks++;
-    const left = mode !== startMode; // মাঝপথে অন্য ট্যাবে গেলে বাদ
-    if (ticks < 8 && !left) return showName(makeName(), false);
-    clearInterval(timer);
-    stage.classList.remove("shuffling");
-    nameDisplay.removeAttribute("aria-busy");
-    shuffling = false;
-    if (!left) finish();
+  timer = setInterval(() => {
+    const items = picks().map((g) => (!turning.has(g) && onStage(g)) || make(g));
+    if (++ticks < 8) return showItems(items);
+    stopTurning();
+    finish(items);
   }, 60);
 }
+function stopTurning() {
+  clearInterval(timer);
+  timer = 0;
+  turning.clear();
+  stage.classList.remove("shuffling");
+  nameDisplay.removeAttribute("aria-busy");
+}
 
-function finish() {
-  currentName = makeName();
-  showName(currentName, true);
-  paint(currentName);
-  history.unshift(currentName);
-  history = history.slice(0, 20); // শুধু শেষ ২০টা রাখি
+function finish(items) {
+  const fresh = items.filter((item) => !current.includes(item));
+  current = items;
+  history = [...fresh, ...history].slice(0, 20); // শুধু শেষ ২০টা রাখি
+  showItems(current, fresh);
+  paint();
   renderList();
   updateButtons();
 }
@@ -228,9 +256,10 @@ function renderList() {
     again.type = "button";
     again.textContent = nameOf(item);
     again.onclick = () => {
-      if (shuffling) return;
-      currentName = item;
-      showName(item);
+      if (timer) return;
+      const old = mode === "pick" && onStage(groupOf(item)); // তিনটার মধ্যে নিজের জায়গায় বসে
+      current = old ? current.map((c) => (c === old ? item : c)) : [item];
+      showItems(current, [item]);
       paint(item);
       updateButtons();
     };
@@ -271,21 +300,22 @@ function isFavorite(item) {
 }
 
 function updateButtons() {
-  copyBtn.disabled = !currentName;
-  favBtn.disabled = !currentName;
-  favBtn.ariaPressed = isFavorite(currentName);
+  copyBtn.hidden = favBtn.hidden = current.length > 1; // তিনটা থাকলে প্রতিটার পাশে নিজের বোতাম
+  copyBtn.disabled = favBtn.disabled = !current.length;
+  favBtn.ariaPressed = isFavorite(current[0]);
+  nameDisplay.querySelectorAll(".fav").forEach((btn, i) => (btn.ariaPressed = isFavorite(current[i])));
 }
 
 // ===== ধরন/জনরার বাটন (GENRES থেকে বানানো), প্রতিটা নিজের রঙে =====
 function renderGenres() {
   const talk = mode === "talk";
-  const kinds = talk ? GENRES.talk : { all: { bn: "সব", en: "All", h: 85 }, ...GENRES[mode] };
+  const kinds = talk ? GENRES.talk : { all: { bn: "সব", en: "All", h: 85 }, ...GENRES[view()] };
   $("genreChips").replaceChildren(...Object.entries(kinds).map(([key, label], i) => {
     const btn = document.createElement("button");
     btn.className = "chip orb";
     btn.type = "button";
     btn.dataset.value = key;
-    btn.ariaPressed = key === genre;
+    btn.ariaPressed = key === genres[view()];
     btn.style.setProperty("--h", label.h);
     const bead = document.createElement("i");
     if (talk) bead.textContent = (i + 1).toLocaleString(uiLang); // কীবোর্ডের এই সংখ্যা চাপলেও আসে
@@ -300,24 +330,31 @@ function renderGenres() {
 function render() {
   root.lang = uiLang;
   document.body.dataset.mode = mode;
+  document.body.dataset.view = view();
   document.querySelectorAll("[data-en]").forEach((el) => {
     el.dataset.bn ??= el.textContent; // HTML-এর বাংলা লেখাটা মনে রাখি
     el.textContent = el.dataset[uiLang];
   });
   document.querySelectorAll("[data-for]").forEach((el) => {
-    el.hidden = !el.dataset.for.split(" ").includes(mode);
+    el.hidden = !el.dataset.for.split(" ").some((name) => name === mode || name === view());
   });
-  if (GENRES[mode]) renderGenres();
+  if (GENRES[view()]) renderGenres();
+  const all = mode === "pick" && choice === "all";
+  $("focusTabs").hidden = !all;
+  $("scriptChips").hidden = mode !== "pick" || choice === "names"; // মানুষের নামের একটাই রূপ
+  const letters = [tr("বাংলা অক্ষরে", "Bangla letters"), tr("ইংরেজি অক্ষরে", "English letters")];
+  [...$("scriptChips").children].forEach((c, i) => (c.ariaLabel = c.title = letters[i]));
 
   generateBtn.textContent = mode === "talk" ? tr("আরেকটা", "Another")
-    : mode === "names" ? tr("নাম বানাও", "Make a name")
-    : mode === "series" ? tr("সিরিজ দাও", "Pick a series")
+    : all ? tr("তিনটাই নতুন", "Three new ones")
+    : choice === "names" ? tr("নাম বানাও", "Make a name")
+    : choice === "series" ? tr("সিরিজ দাও", "Pick a series")
     : musicKind === "songs" ? tr("গান দাও", "Pick a song") : tr("ব্যান্ড দাও", "Pick a band");
   generateBtn.title = tr("কীবোর্ডে Space চাপলেও হয়", "Space key works too");
   $("uiLangBtn").textContent = tr("English", "বাংলা");
   $("themeBtn").ariaLabel = $("themeBtn").title = tr("হালকা / গাঢ় রং", "Light / dark");
 
-  showName(currentName, false);
+  showItems(current);
   renderList();
   updateButtons();
 }
@@ -333,12 +370,23 @@ function setupChips(containerId, onChange) {
   });
 }
 
-setupChips("languageChips", (value) => (language = value));
-setupChips("genderChips", (value) => (gender = value));
-setupChips("originChips", (value) => (origin = value));
+// বাছাই বদলালেই নতুনটা আসে, আলাদা করে বোতাম চাপতে হয় না
+const again = () => generate([view()]);
+setupChips("languageChips", (value) => {
+  language = value;
+  again();
+});
+setupChips("genderChips", (value) => {
+  gender = value;
+  again();
+});
+setupChips("originChips", (value) => {
+  origin = value;
+  again();
+});
 setupChips("genreChips", (value) => {
-  genre = value;
-  mode === "talk" ? generate() : paint(); // কথায় ধরন চাপলেই লাইন আসে
+  genres[view()] = value;
+  again();
 });
 setupChips("talkLangChips", (value) => {
   talkLang = value;
@@ -352,15 +400,30 @@ setupChips("listChips", (value) => {
 setupChips("modeChips", (value) => {
   if (value === mode) return;
   mode = value;
-  genre = mode === "talk" ? "opener" : "all";
-  currentName = null;
+  genres.talk = "opener";
+  current = [];
+  stopTurning();
   paint();
   render();
-  if (mode === "talk") generate();
+  if (mode === "talk" || mode === "pick") generate();
+});
+setupChips("choiceChips", (value) => {
+  if (value === choice) return generate();
+  choice = value;
+  localStorage.setItem("choice", choice);
+  stopTurning();
+  generate(picks().filter((g) => !onStage(g))); // আগে থেকে যেটা আছে সেটা থাকে
+  render();
+});
+setupChips("focusChips", (value) => {
+  focus = value;
+  paint();
+  render();
 });
 setupChips("kindChips", (value) => {
   musicKind = value;
   render();
+  again();
 });
 setupChips("scriptChips", (value) => {
   script = value;
@@ -380,32 +443,34 @@ $("themeBtn").addEventListener("click", () => {
   localStorage.setItem("theme", root.dataset.theme);
 });
 
-generateBtn.addEventListener("click", generate);
-// কথার লেখাটার ওপর চাপলেও পরেরটা আসে (লেখা সিলেক্ট করতে থাকলে না)
+generateBtn.addEventListener("click", () => generate());
+// লেখাটার ওপর চাপলেও পরেরটা আসে (লেখা সিলেক্ট করতে থাকলে না)
 nameDisplay.addEventListener("click", () => {
-  if (mode === "talk" && !getSelection().toString()) generate();
+  if (current.length === 1 && !getSelection().toString()) generate();
 });
 
-copyBtn.addEventListener("click", async () => {
-  const text = nameOf(currentName);
+async function copyItem(item) {
+  const text = nameOf(item);
   try {
     await navigator.clipboard.writeText(text);
     showToast(tr("কপি হয়েছে: ", "Copied: ") + text);
   } catch {
     showToast(tr("কপি করা গেল না", "Could not copy"));
   }
-});
+}
+copyBtn.addEventListener("click", () => copyItem(current[0]));
 
-favBtn.addEventListener("click", () => {
-  if (isFavorite(currentName)) {
-    favorites = favorites.filter((f) => !isSame(f, currentName));
+function toggleFav(item) {
+  if (isFavorite(item)) {
+    favorites = favorites.filter((f) => !isSame(f, item));
     showToast(tr("সেভ থেকে সরানো হলো", "Removed from saved"));
   } else {
-    favorites.unshift(currentName);
+    favorites.unshift(item);
     showToast(tr("সেভ হয়েছে", "Saved"));
   }
   saveFavorites();
-});
+}
+favBtn.addEventListener("click", () => toggleFav(current[0]));
 
 clearFavBtn.addEventListener("click", () => {
   if (favorites.length && confirm(tr("সেভ করা সব নাম মুছে ফেলবেন?", "Clear all saved names?"))) {
@@ -429,10 +494,12 @@ document.addEventListener("keydown", (e) => {
   // কথা: ১-৮ চাপলে ঐ ধরনের লাইন (বাংলা কিবোর্ডেও চলে, তাই e.code)
   const number = e.code.match(/^(?:Digit|Numpad)([1-8])$/)?.[1];
   if (number && mode === "talk") $("genreChips").children[number - 1].click();
+  if (number && mode === "pick") $("choiceChips").children[number - 1]?.click(); // ১-৪: নাম, সিরিজ, মিউজিক, তিনটাই
 });
 
 // ===== শুরু =====
 $("scriptChips").querySelectorAll(".chip").forEach((c) => (c.ariaPressed = c.dataset.value === script));
+$("choiceChips").querySelectorAll(".chip").forEach((c) => (c.ariaPressed = c.dataset.value === choice));
 $("talkLangChips").querySelectorAll(".chip").forEach((c) => (c.ariaPressed = c.dataset.value === talkLang));
 render();
 generate();

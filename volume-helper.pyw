@@ -200,7 +200,7 @@ def rewrite(text, system):
     # ANTHROPIC_API_KEY থাকলে আলাদা টাকা কাটত, তাই বাদ
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC"))}
     done = subprocess.run(
-        [find_claude(), "-p", "--model", "sonnet", "--tools", "", "--system-prompt", system,
+        [find_claude(), "-p", "--model", "sonnet", "--effort", "medium", "--tools", "", "--system-prompt", system,
          "--no-session-persistence", "--setting-sources", ""],
         input=text, capture_output=True, encoding="utf-8", timeout=90, env=env,
         cwd=tempfile.gettempdir(), creationflags=subprocess.CREATE_NO_WINDOW)

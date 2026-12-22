@@ -34,20 +34,12 @@
       <span data-en="Talk">কথা</span>
     </button>
     <button class="chip mode" data-value="voice" aria-pressed="false" type="button">
-      <i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg></i>
-      <span data-en="Voice">ভয়েস</span>
+      <i class="letters" aria-hidden="true">অ<b>a</b></i>
+      <span data-en="Banglish">বাংলিশ</span>
     </button>
-    <button class="chip mode" data-value="names" aria-pressed="false" type="button">
-      <i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.8" /><path d="M4.5 20c.6-4 3.7-6 7.5-6s6.9 2 7.5 6" /></svg></i>
-      <span data-en="Names">নাম</span>
-    </button>
-    <button class="chip mode" data-value="series" aria-pressed="false" type="button">
-      <i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6.5" width="18" height="12.5" rx="3" /><path d="M8.5 2.8 12 6.5l3.5-3.7" /></svg></i>
-      <span data-en="Series">সিরিজ</span>
-    </button>
-    <button class="chip mode" data-value="music" aria-pressed="false" type="button">
-      <i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5l11-2v12.5" /><circle cx="6.2" cy="17.5" r="2.8" /><circle cx="17.2" cy="15.5" r="2.8" /></svg></i>
-      <span data-en="Music">মিউজিক</span>
+    <button class="chip mode" data-value="pick" aria-pressed="false" type="button">
+      <i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5" /><path d="M8.3 8.3h.01M15.7 8.3h.01M12 12h.01M8.3 15.7h.01M15.7 15.7h.01" stroke-width="2.6" /></svg></i>
+      <span data-en="Picks">বেছে দাও</span>
     </button>
     <button class="chip mode" data-value="pc" aria-pressed="false" type="button">
       <i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M5 9V4M12 20v-4M12 12V4M19 20v-9M19 7V4M2.5 13h5M9.5 12h5M16.5 11h5" /></svg></i>
@@ -57,12 +49,21 @@
 
   <main>
     <!-- বড় মঞ্চ: এখানেই নাম দেখায় -->
-    <section class="stage" id="stage" data-for="talk names series music">
+    <section class="stage" id="stage" data-for="talk pick">
       <div class="disc" aria-hidden="true"></div>
 
-      <div class="chips script" id="scriptChips" data-for="series music">
-        <button class="chip" data-value="bn" type="button" data-en="Bangla letters">বাংলা অক্ষরে</button>
-        <button class="chip" data-value="en" type="button" data-en="English letters">ইংরেজি অক্ষরে</button>
+      <!-- কী চাই: একটা, না তিনটাই একসাথে -->
+      <div class="wants" data-for="pick">
+        <div id="choiceChips">
+          <button class="chip orb" data-value="names" type="button" style="--h: 200"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.8" /><path d="M4.5 20c.6-4 3.7-6 7.5-6s6.9 2 7.5 6" /></svg></i><span data-en="Name">নাম</span></button>
+          <button class="chip orb" data-value="series" type="button" style="--h: 235"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6.5" width="18" height="12.5" rx="3" /><path d="M8.5 2.8 12 6.5l3.5-3.7" /></svg></i><span data-en="Series">সিরিজ</span></button>
+          <button class="chip orb" data-value="music" type="button" style="--h: 340"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5l11-2v12.5" /><circle cx="6.2" cy="17.5" r="2.8" /><circle cx="17.2" cy="15.5" r="2.8" /></svg></i><span data-en="Music">মিউজিক</span></button>
+          <button class="chip orb" data-value="all" type="button" style="--h: 85"><i data-en="3">৩</i><span data-en="All three">তিনটাই</span></button>
+        </div>
+        <div class="chips script" id="scriptChips">
+          <button class="chip" data-value="bn" type="button">অ</button>
+          <button class="chip" data-value="en" type="button">A</button>
+        </div>
       </div>
 
       <div class="name-display" id="nameDisplay" aria-live="polite"></div>
@@ -73,25 +74,38 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5" /><path d="M15.5 5.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2" /></svg>
           <span data-en="Copy">কপি</span>
         </button>
-        <button class="icon-btn" id="favBtn" type="button" aria-pressed="false" disabled>
+        <button class="icon-btn fav" id="favBtn" type="button" aria-pressed="false" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z" /></svg>
           <span data-en="Save">সেভ</span>
         </button>
       </div>
     </section>
 
-    <!-- ভয়েস: বাংলা বলুন, Banglish নিন (voice.js, banglish.js, words.js) -->
+    <!-- বাংলিশ: বলে বা লিখে (voice.js); লেখা বাংলিশের বানান AI ছাড়া (spell.js), বাকিটা Claude। class speak/typing = কোন বাবলে দেখাবে -->
     <section class="stage" id="voiceStage" data-for="voice" hidden>
       <div class="disc" aria-hidden="true"></div>
-      <p id="voiceStatus" role="status"></p>
-      <textarea class="name-main line" id="banglish" aria-label="Banglish" rows="3" spellcheck="false"></textarea>
+      <div class="ways">
+        <div id="wayChips">
+          <button class="chip orb" data-value="speak" type="button" style="--h: 200"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg></i><span data-en="Speak">বলে</span></button>
+          <button class="chip orb" data-value="type" type="button" style="--h: 45"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12.5" rx="3" /><path d="M6.5 10h.01M10.2 10h.01M13.9 10h.01M17.5 10h.01M8 14.5h8" /></svg></i><span data-en="Type">লিখে</span></button>
+        </div>
+        <p id="voiceStatus" role="status"></p>
+        <!-- একই কথা কোন রূপে; কপি বোতাম এটাই নেয় -->
+        <div class="chips script" id="formChips">
+          <button class="chip" data-value="banglish" type="button" data-en="Banglish">বাংলিশ</button>
+          <button class="chip" data-value="bangla" type="button" data-en="Bangla">বাংলা</button>
+          <button class="chip" data-value="english" type="button" data-en="English">ইংরেজি</button>
+        </div>
+      </div>
+      <textarea class="name-main line" id="banglish" aria-label="লেখা" rows="3" spellcheck="false"></textarea>
       <div class="actions">
-        <button class="generate-btn" id="micBtn" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg><span></span></button>
+        <button class="generate-btn typing" id="spellBtn" type="button"><span></span><kbd>Ctrl ↵</kbd></button>
+        <button class="generate-btn speak" id="micBtn" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg><span></span></button>
         <button class="icon-btn" id="voiceCopy" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5" /><path d="M15.5 5.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2" /></svg>
           <span data-en="Copy">কপি</span>
         </button>
-        <button class="icon-btn" id="voiceAgain" type="button" data-claude>
+        <button class="icon-btn speak" id="voiceAgain" type="button" data-claude>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9.5M20 4.5v5h-5" /></svg>
           <span data-en="Again">আবার</span>
         </button>
@@ -102,24 +116,31 @@
       </div>
     </section>
     <section class="panel" id="voicePanel" data-for="voice" hidden>
-      <div class="group" data-claude>
+      <div class="group speak" data-claude>
         <h2 data-en="Style, written by Claude">স্টাইল, লেখে Claude</h2>
         <div class="orbs" id="styleChips"></div>
       </div>
-      <div class="group">
+      <div class="group speak">
         <h2 data-en="You are speaking">কী ভাষায় বলছেন</h2>
         <div class="orbs" id="micLangChips">
           <button class="chip orb" data-value="bn-BD" aria-pressed="true" type="button" style="--h: 165"><i>অ</i><span data-en="Bangla">বাংলা</span></button>
           <button class="chip orb" data-value="en-US" aria-pressed="false" type="button" style="--h: 240"><i>A</i><span data-en="English">ইংরেজি</span></button>
         </div>
       </div>
-      <div class="heard">
+      <div class="heard" id="fixBox">
         <div class="list-tabs">
-          <h2><label for="bangla" data-en="What it heard">যা শুনেছে</label></h2>
-          <button class="clear-btn" id="teachBtn" type="button" data-en="Teach a word">শব্দ শেখান</button>
+          <h2 data-en="What changed">যা বদলেছে</h2>
+          <button class="clear-btn" id="teachSpellBtn" type="button" data-en="Teach a word">শব্দ শেখান</button>
+        </div>
+        <ul class="fixes" id="fixList"></ul>
+      </div>
+      <div class="heard" id="sourceBox">
+        <div class="list-tabs">
+          <h2><label for="bangla" id="sourceName"></label></h2>
+          <button class="clear-btn speak" id="teachBtn" type="button" data-en="Teach a word">শব্দ শেখান</button>
         </div>
         <textarea id="bangla" spellcheck="false"></textarea>
-        <label class="auto" data-claude><input type="checkbox" id="autoFix" /><span data-en="Claude fixes it when I stop">থামলে Claude নিজে ঠিক করবে</span></label>
+        <label class="auto speak" data-claude><input type="checkbox" id="autoFix" /><span data-en="Claude fixes it when I stop">থামলে Claude নিজে ঠিক করবে</span></label>
       </div>
     </section>
 
@@ -143,7 +164,15 @@
     </section>
 
     <!-- পাশের কাচ: বাছাই আর আগের কথা। data-for = কোন জেনারেটরে দেখাবে -->
-    <section class="panel" data-for="talk names series music">
+    <section class="panel" data-for="talk pick">
+      <!-- তিনটাই চাইলে: কোনটার বাছাই দেখব -->
+      <div class="list-tabs" id="focusTabs">
+        <div id="focusChips">
+          <button class="chip" data-value="names" aria-pressed="true" type="button" data-en="Name">নাম</button>
+          <button class="chip" data-value="series" aria-pressed="false" type="button" data-en="Series">সিরিজ</button>
+          <button class="chip" data-value="music" aria-pressed="false" type="button" data-en="Music">মিউজিক</button>
+        </div>
+      </div>
       <!-- কথার ধরন বা জনরা: script.js বানায় -->
       <div class="group" data-for="talk series music">
         <h2 data-en="Kind">ধরন</h2>
