@@ -10,7 +10,7 @@ const HELPER = "http://127.0.0.1:5599/live";
 const box = $("liveBox"), home = $("liveHome"), linesEl = $("liveLines"), heardEl = $("liveHeard");
 const startBtn = $("liveStart"), floatBtn = $("liveFloat"), statusEl = $("liveStatus"), knownEl = $("liveKnown"), logEl = $("liveLog");
 
-let model = localStorage.getItem("liveModel") === "sonnet" ? "sonnet" : "haiku";
+let model = localStorage.getItem("liveModel") === "haiku" ? "haiku" : "sonnet"; // haiku-র লাইন বেমানান লাগে, তাই sonnet আগে
 let on = false, streams = [], ears = [], float = null;
 let chat, turns, known, used, lines; // এই মানুষটার সাথে যা হলো
 let heardAt, final, speaker, askedAt = 0, answered, askedMe; // কখন ডাকব তার হিসাব
