@@ -1,5 +1,5 @@
 // ===== আড্ডার সহকারী: দুজনের কথা শুনে পরের ৩টা লাইন =====
-// "আমি" = মাইক, "ও" = OmeTV ট্যাবের শব্দ। কথা চেনে Chrome, লাইন লেখে পিসির Claude (volume-helper.pyw-এর /live)।
+// "আমি" = মাইক, "ও" = OmeTV-র জানালা (Brave-এও চলে) বা ট্যাবের শব্দ। কথা চেনে Chrome, লাইন লেখে পিসির Claude (volume-helper.pyw-এর /live)।
 // কোনো কথা কোথাও সেভ হয় না; সব এই পেজের মেমোরিতে, পেজ বন্ধ করলে শেষ।
 // হিসাবের অংশ (কে বলল, ইকো, কখন ডাকব) live-core.js-এ।
 import { SYSTEM, turnFor, heard, countWords, shownText, isEcho, realTalk, waitFor, question, parseAnswer } from "./live-core.js";
@@ -213,23 +213,25 @@ async function start() {
   startBtn.disabled = true;
   try {
     const focus = window.CaptureController && new CaptureController();
-    focus?.setFocusBehavior?.("no-focus-change"); // ট্যাব বাছার পর এই পেজেই থাকি, ভাসমান বোতামটা চাপা লাগবে
-    const tab = await navigator.mediaDevices.getDisplayMedia({
-      video: { displaySurface: "browser", frameRate: 1 }, // ছবি লাগে না, কিন্তু Chrome ছবি ছাড়া শব্দ দেয় না
+    focus?.setFocusBehavior?.("no-focus-change"); // বাছার পর এই পেজেই থাকি, ভাসমান বোতামটা চাপা লাগবে
+    const shared = await navigator.mediaDevices.getDisplayMedia({
+      video: { displaySurface: "window", frameRate: 1 }, // ছবি লাগে না, কিন্তু Chrome ছবি ছাড়া শব্দ দেয় না
       // suppressLocalAudioPlayback: false = ওর কথা স্পিকারে আগের মতোই শোনা যাবে
       audio: { suppressLocalAudioPlayback: false, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      windowAudio: "window", // শুধু ওই অ্যাপের শব্দ, অন্য অ্যাপের গান মেশে না
       systemAudio: "exclude", surfaceSwitching: "exclude", selfBrowserSurface: "exclude", monitorTypeSurfaces: "exclude",
       ...(focus && { controller: focus }),
     });
-    streams = [tab];
-    const [theirs] = tab.getAudioTracks();
+    streams = [shared];
+    const [theirs] = shared.getAudioTracks();
     if (!theirs) {
       stop();
-      return info("ট্যাবের শব্দ আসেনি। আবার শুরু করে OmeTV ট্যাব বাছুন, আর Also share tab audio চালু রাখুন।", "No tab sound. Start again, pick the OmeTV tab and turn on Also share tab audio.", true);
+      return info("ওর শব্দ আসেনি। আবার শুরু করে OmeTV-র জানালা বাছুন, আর নিচের “Also share app audio” চালু করুন।", "No sound from them. Start again, pick the OmeTV window and turn on “Also share app audio”.", true);
     }
-    theirs.onended = () => on && (stop(), info("ট্যাব শেয়ার বন্ধ হয়েছে", "Tab sharing stopped", true));
+    theirs.onended = () => on && (stop(), info("শেয়ার বন্ধ হয়েছে", "Sharing stopped", true));
     // voice.js-এর মতো আওয়াজ বাড়াই না: তাতে স্পিকার থেকে আসা ওর হালকা গলাও জোরে শোনাত
-    const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true } })
+    // "all": Brave-এর মতো অন্য অ্যাপ থেকে স্পিকারে আসা শব্দও মাইক থেকে বাদ যায়
+    const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: "all", noiseSuppression: true, autoGainControl: true, voiceIsolation: true } })
       .catch((e) => console.warn("মাইক পাইনি", e));
     if (theirs.readyState !== "live") return stop();
     if (mic) streams.push(mic);
@@ -243,7 +245,7 @@ async function start() {
     warm();
   } catch (e) {
     stop();
-    if (e.name === "NotAllowedError") info("ট্যাব বাছা হয়নি", "No tab was picked");
+    if (e.name === "NotAllowedError") info("জানালা বাছা হয়নি", "Nothing was picked");
     else info("চালু করা গেল না: " + e.message, "Could not start: " + e.message, true);
   } finally {
     startBtn.disabled = false;

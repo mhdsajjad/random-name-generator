@@ -1,6 +1,6 @@
 // ===== আড্ডার সহকারীর হিসাব-নিকাশ =====
 // এখানে মাইক, স্ক্রিন বা Claude ধরা হয় না, তাই node দিয়েই পরীক্ষা করা যায় (live.test.mjs)।
-// who: "me" = আমি (মাইক), "other" = ওপাশের মানুষ (OmeTV ট্যাবের শব্দ)
+// who: "me" = আমি (মাইক), "other" = ওপাশের মানুষ (OmeTV-র শব্দ)
 
 // ---------- Claude-এর নির্দেশ ----------
 export const SYSTEM = `You whisper lines to a young Bangladeshi man during a live OmeTV video chat. You get what was heard so far; you give him 3 things he can say out loud right now.
