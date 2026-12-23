@@ -229,25 +229,52 @@ main { display: grid; grid-template-columns: 1.7fr 1fr; gap: 20px; }
 }
 .fav[aria-pressed="true"] svg { fill: currentColor; }
 
-/* ===== ভয়েস: গোলটা গলার জোরে (--lvl) বড় হয়, লেখাটা হাতেও ঠিক করা যায় ===== */
+/* ===== বাংলিশ: এক পাশে যা দিই (.ask), আরেক পাশে যা পাই (.got); সরু হলে ওপর-নিচ ===== */
 textarea, dialog input { font: inherit; color: inherit; border: 0; background: none; }
-[data-mode="voice"] .disc { border-radius: 50%; opacity: calc(0.5 + var(--lvl, 0) * 0.5); scale: calc(0.92 + var(--lvl, 0) * 0.2); transition: scale 0.14s, opacity 0.14s; }
-/* দুইটা কাজ, দুইটা বাবল: বলে (মাইক) আর লিখে (কীবোর্ড); পেছনের গোলটা "লিখে"-তে কীবোর্ডের বোতাম হয়ে যায় */
-body:not([data-way="type"]) .typing, body:not([data-way="speak"]) .speak, body:not([data-way="reply"]) .replying, [data-way="reply"] .own { display: none !important; }
+/* দুই পথ: আমার লেখা (type, বা মুখে বলে speak) আর ওর মেসেজ (reply) */
+body:not([data-way="type"]) .typing, body:not([data-way="speak"]) .speak, body:not([data-way="reply"]) .replying, [data-way="reply"] .own, [data-way="speak"] #fromPhone { display: none !important; }
 .letters { font: 600 1.55rem/1 "Anek Bangla", sans-serif; }
 .mode .letters { display: flex; align-items: center; justify-content: center; gap: 1px; }
 .letters b { font: 700 1.3rem/1 "Bricolage Grotesque", sans-serif; }
-.ways, #wayChips { display: flex; align-items: center; gap: 12px; }
-.ways { flex-wrap: wrap; gap: 8px 20px; }
-#wayChips .orb { min-width: 56px; }
-#wayChips .orb i { width: 52px; height: 52px; }
-#formChips { flex-basis: 100%; }
-#voiceStatus { flex: 1 1 130px; color: var(--muted); font-weight: 500; max-width: 34em; }
-[data-way="type"][data-mode="voice"] .stage:not(.press) .disc { scale: 1; }
-[data-way="type"][data-mode="voice"] .stage.press .disc { scale: 0.86; }
-[data-way="type"][data-mode="voice"] .disc { border-radius: 24%; rotate: -14deg; opacity: 0.6; transition: border-radius 0.7s var(--ease), rotate 0.7s var(--ease), scale 0.25s var(--ease), opacity 0.7s; }
-#spellBtn, #replyBtn { display: flex; align-items: center; justify-content: center; gap: 12px; padding-inline: 22px; }
-#voiceStage .actions { flex-wrap: wrap; white-space: nowrap; }
+[data-mode="voice"] main { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+#voiceStage { flex-flow: row wrap; gap: 16px 24px; min-height: min(440px, var(--screen) - 224px); overflow-y: auto; }
+.ask, .got { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.got { padding-top: 14px; border-top: 1px solid var(--line); }
+@container (min-width: 704px) { .got { padding: 0 0 0 24px; border: 0; border-left: 1px solid var(--line); } }
+#wayChips { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+#wayChips .chip { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 7px; padding: 9px 12px; border-radius: 16px; text-align: left; line-height: 1.35; }
+#wayChips svg { width: 18px; height: 18px; }
+#wayChips b { font-size: 1.05rem; font-weight: 600; }
+#wayChips small { grid-column: 1 / -1; font-size: 0.8rem; font-weight: 400; opacity: 0.8; }
+/* লেখার ঘর: ভেতরেই ছোট বোতাম; কপি আর মোছা আসে লেখা থাকলে */
+.box { border-radius: 20px; background: light-dark(#fff, rgb(0 0 0 / 0.28)); box-shadow: inset 0 0 0 1px var(--line); }
+.box:has(textarea:focus) { box-shadow: inset 0 0 0 2px var(--ink); }
+.box textarea { display: block; width: 100%; min-height: 96px; max-height: 220px; padding: 14px 16px 6px; font-size: 1.15rem; line-height: 1.55; outline: none; resize: none; field-sizing: content; scrollbar-width: thin; }
+.box-tools { display: flex; align-items: center; padding: 0 6px 6px; }
+.mini { min-height: 40px; padding: 0 9px; display: flex; align-items: center; gap: 6px; border-radius: 14px; font-size: 0.92rem; font-weight: 500; color: var(--muted); white-space: nowrap; transition: background-color 0.2s, transform 0.2s var(--ease); }
+.mini svg { width: 18px; height: 18px; }
+#voiceCopy, #replyNew { margin-left: auto; }
+.box:has(#banglish:placeholder-shown) :is(#voiceCopy, #voiceClear), #writer:not(:has(#replyLog li, #theirText:not(:placeholder-shown))) #replyNew { display: none; }
+[data-way="reply"] .box:has(#theirText:placeholder-shown) #fromPhone { color: var(--ink); background: var(--tint-2); padding: 0 14px; }
+.how { display: flex; align-items: center; justify-content: space-between; margin-bottom: -4px; }
+.how h2 { margin: 0; }
+#formChips { flex-wrap: nowrap; gap: 0; margin-left: auto; }
+#formChips .chip { min-height: 36px; padding: 0 9px; border-radius: 12px; font-size: 0.9rem; background: none; box-shadow: none; color: var(--muted); }
+#formChips .chip[aria-pressed="true"] { color: var(--ink); background: var(--tint-2); }
+/* স্টাইল: সব শান্ত, শুধু বাছাটা নিজের রঙে */
+:is(#styleChips, #replyKinds) { gap: 6px; }
+:is(#styleChips, #replyKinds) .chip { min-height: 38px; padding: 4px 13px; border-radius: 19px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); }
+:is(#styleChips, #replyKinds) .chip[aria-pressed="true"] { --edge: light-dark(oklch(0.5 0.13 var(--h)), oklch(0.82 0.11 var(--h))); color: var(--text); background: light-dark(oklch(0.89 0.08 var(--h)), oklch(0.4 0.09 var(--h))); box-shadow: inset 0 0 0 1.5px var(--edge); }
+:is(#styleChips, #replyKinds) i { display: none; }
+#voiceStage .actions > * { min-height: 52px; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 12px; white-space: nowrap; }
+#voiceStage .generate-btn { flex: 1; padding: 8px 14px; font-size: 1.1rem; }
+/* অপশন এসে গেলে বড় বোতাম লাগে না ("নতুন করে" আছে); লেখা বদলালে অপশন মোছে, বোতাম ফেরে */
+#voiceStage:has(#options:not(:empty)) :is(#spellBtn, #voiceAgain), #voiceStage:has(#replyLines:not(:empty)) #replyBtn { display: none; }
+#voiceAgain { background: var(--tint-2); color: var(--ink); box-shadow: none; }
+#voiceStage:has(#banglish:placeholder-shown) #voiceAgain { display: none; }
+#voiceStatus { color: var(--muted); font-weight: 500; text-wrap: pretty; }
+.got:not(:has(li)) #voiceStatus { margin: auto; text-align: center; max-width: 22em; }
+:is(.shuffling, .thinking) #voiceStatus { color: var(--ink); animation: blink 1.4s ease-in-out infinite; }
 kbd { padding: 3px 9px; border-radius: 9px; font: 600 0.85rem/1.4 "Hind Siliguri", sans-serif; background: rgb(255 255 255 / 0.35); box-shadow: 0 2px 0 rgb(0 0 0 / 0.16); }
 .fixes { flex: 1; min-height: 0; overflow-y: auto; list-style: none; scrollbar-width: thin; }
 .fixes li { display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; animation: rise 0.5s var(--ease); }
@@ -255,36 +282,27 @@ kbd { padding: 3px 9px; border-radius: 9px; font: 600 0.85rem/1.4 "Hind Siliguri
 .fixes s, .fixes .empty { color: var(--muted); }
 .fixes b { flex: 1; color: var(--ink); font-size: 1.1rem; font-weight: 600; }
 .fixes button { flex-shrink: 0; color: var(--muted); }
-#banglish { font: 700 clamp(1.75rem, 6.6cqi, 3rem)/1.38 "Bricolage Grotesque", "Anek Bangla", sans-serif; width: 100%; max-width: none; margin: auto 0; padding: 12px 0; resize: none; outline: none; cursor: text; field-sizing: content; min-height: 0; max-height: 330px; scrollbar-width: thin; transition: opacity 0.2s; }
-#banglish.long { font-size: clamp(1.5rem, 5.4cqi, 2.3rem); }
-#banglish.longer { font-size: clamp(1.25rem, 4cqi, 1.6rem); }
-.shuffling #banglish { opacity: 0.45; }
-/* স্টাইলের অপশন: আলাদা আলাদা কার্ড, চাপলে কপি। অপশন থাকলে নিজের লেখা ছোট হয়ে ওপরে থাকে */
-#options { list-style: none; display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
-#options:empty, .tweaks:empty { display: none; }
-.tweaks { margin-bottom: 12px; }
-#options button { width: 100%; min-height: 56px; padding: 12px 16px; display: flex; align-items: center; gap: 12px; text-align: left; border-radius: 18px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); font: 600 1.15rem/1.4 "Bricolage Grotesque", "Anek Bangla", sans-serif; overflow-wrap: anywhere; animation: rise 0.4s var(--ease); }
-#options button:hover { background: var(--tint); }
-#options [aria-pressed="true"] { background: var(--tint-2); box-shadow: inset 0 0 0 2px var(--ink); }
-#options kbd, #options svg { flex-shrink: 0; }
-#options svg { margin-left: auto; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; opacity: 0.6; }
-.stage:has(#options li) #banglish { font-size: 1.25rem; font-weight: 600; color: var(--muted); margin: 8px 0; max-height: 120px; }
+/* ৩-৪টা অপশন: আলাদা কার্ড, চাপলে কপি */
+.lines { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.lines:empty, .tweaks:empty { display: none; }
+.lines button { width: 100%; min-height: 56px; padding: 11px 14px; display: flex; align-items: center; gap: 12px; text-align: left; border-radius: 16px; background: light-dark(#fff, rgb(255 255 255 / 0.07)); box-shadow: inset 0 0 0 1px var(--line); font-size: 1.1rem; font-weight: 500; line-height: 1.45; overflow-wrap: anywhere; transition: background-color 0.2s, transform 0.2s var(--ease); }
+.lines [aria-pressed="true"] { background: var(--tint-2); box-shadow: inset 0 0 0 2px var(--ink); }
+.lines kbd { flex-shrink: 0; min-width: 30px; text-align: center; background: var(--tint-2); color: var(--ink); box-shadow: none; }
+.lines svg { margin-left: auto; width: 20px; height: 20px; opacity: 0.55; }
+:is(.shuffling, .thinking) .lines { opacity: 0.45; }
+.tweaks { scroll-margin-bottom: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+@container (min-width: 310px) { .tweaks { grid-template-columns: repeat(4, auto); } }
+.tweaks p { grid-column: 1 / -1; font-size: 0.92rem; color: var(--muted); }
+.tweaks .chip { min-height: 40px; padding: 4px 8px; border-radius: 14px; font-size: 0.92rem; background: none; }
 textarea::placeholder { color: var(--muted); opacity: 0.75; }
-/* রিপ্লাই: ওপরে ওর মেসেজ, নিচে জবাবগুলো; যেটায় চাপি সেটা কপি হয় */
-#theirText { margin-top: 16px; padding: 12px 18px; border-radius: 20px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); font-size: 1.15rem; line-height: 1.5; resize: none; field-sizing: content; min-height: 76px; max-height: 130px; scrollbar-width: thin; }
-#theirText:focus-visible { outline: 2.5px solid var(--ink); }
-#replyLines { flex: 1; min-height: 0; margin: 10px 0 14px; list-style: none; display: flex; flex-direction: column; justify-content: center; transition: opacity 0.2s; }
-#replyLines li + li { border-top: 1px solid var(--line); }
-#replyLines button { width: 100%; min-height: 48px; padding: 9px 4px; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; font: 600 clamp(1.1rem, 3.3cqi, 1.45rem)/1.35 "Bricolage Grotesque", "Anek Bangla", sans-serif; color: var(--ink); overflow-wrap: anywhere; }
-#replyLines svg { flex-shrink: 0; opacity: 0.6; }
-#replyLines [aria-pressed="true"] svg { opacity: 1; fill: currentColor; }
-.thinking #replyLines { opacity: 0.45; }
-[data-way="reply"][data-mode="voice"] .disc { opacity: 0.35; }
-#micBtn { display: flex; align-items: center; justify-content: center; gap: 10px; }
-#micBtn[aria-pressed="true"] { background: oklch(0.55 0.2 25); color: #fff; }
-.heard { flex: 1 1 0; min-height: 150px; display: flex; flex-direction: column; }
+#micBtn[aria-pressed="true"] { background: oklch(0.55 0.2 25); color: #fff; box-shadow: 0 0 0 calc(var(--lvl, 0) * 10px) oklch(0.55 0.2 25 / 0.35); }
+#voicePanel { padding: 4px 18px; border-radius: 20px; background: none; box-shadow: none; }
+#voicePanel summary { min-height: 44px; align-content: center; font-weight: 500; color: var(--muted); cursor: pointer; }
+#voicePanel summary:focus-visible { outline: 2.5px solid var(--ink); border-radius: 12px; }
+#voicePanel :is(.fixes, #replyLog) { max-height: 220px; }
+.heard { display: flex; flex-direction: column; }
 .heard h2 { margin: 0; align-self: center; }
-#bangla { flex: 1; min-height: 60px; padding: 10px 0; resize: none; outline: none; line-height: 1.6; scrollbar-width: thin; }
+#bangla { min-height: 96px; padding: 10px 0; resize: none; outline: none; line-height: 1.6; scrollbar-width: thin; }
 .list-tabs:has(+ #bangla:focus-visible) { box-shadow: 0 2px 0 var(--ink); }
 .auto { display: flex; align-items: center; gap: 10px; min-height: 44px; border-top: 1px solid var(--line); cursor: pointer; }
 .auto input { width: 20px; height: 20px; accent-color: var(--ink); }
@@ -405,7 +423,7 @@ body:is([data-mode="pc"], [data-mode="record"], [data-mode="phone"]) { padding-b
 .phone-card > button[aria-pressed="true"] i::before { background: var(--btn-ink); transform: translateX(16px); }
 #phoneKeys > div + div { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
 /* আইকন-বোতামের লেখা screen reader আর title-এর জন্য */
-#phoneKeys span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#phoneKeys span, #voiceClear span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (hover: hover) {
   #phoneViews .chip:not([aria-pressed="true"]):hover, .phone-card button:not(:disabled):hover { background: var(--tint); }
   #phoneSides button:not([aria-pressed="true"]):hover { background: var(--tint); }
@@ -424,7 +442,6 @@ body:is([data-mode="pc"], [data-mode="record"], [data-mode="phone"]) { padding-b
 
 /* ফোনের পাশে আরেকটা "পর্দা": সব অ্যাপ বা লেখার অংশ। তখন কাচের কার্ডটা main নিজে, আর স্ক্রিন, পাশ, কন্ট্রোল তার তিন ঘর */
 #writer { display: contents; }
-#fromPhone { display: none; }
 [data-mode="phone"][data-side] main {
   grid-template: "screen side" max(360px, var(--tall)) "tools tools" auto / auto minmax(0, 1fr);
   align-items: center;
@@ -466,14 +483,12 @@ body:is([data-mode="pc"], [data-mode="record"], [data-mode="phone"]) { padding-b
 #appDock button i { margin-bottom: 0; }
 #phoneApps button:active i { transform: scale(0.9); filter: brightness(0.75); }
 @media (hover: hover) { #phoneApps button:hover i { transform: scale(1.06); } }
-/* লেখার অংশ সরু জায়গায়: কথাবার্তার তালিকা লাগে না, ফোনেই দেখা যায় */
+/* লেখার অংশ সরু জায়গায়, ওপর থেকে সাজানো */
 [data-mode="phone"] #writer > * { flex-shrink: 0; min-height: 0; padding: 14px; border-radius: 0; background: none; box-shadow: none; }
-[data-mode="phone"] #voiceStage { flex-grow: 1; align-self: auto; max-height: none; }
-[data-mode="phone"] #writer :is(.disc, .lists) { display: none; }
-[data-mode="phone"] #voicePanel { padding-top: 0; }
-[data-mode="phone"] #wayChips .orb i { width: 40px; height: 40px; }
-[data-mode="phone"]:not([data-way="speak"]) #fromPhone { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin-top: 12px; padding: 6px 14px; border-radius: 20px; font-weight: 600; color: var(--ink); background: var(--tint-2); box-shadow: inset 0 0 0 1px var(--line); }
-[data-mode="phone"] #theirText { margin-top: 8px; font-size: 1.05rem; }
+[data-mode="phone"] #voiceStage { flex-grow: 1; align-self: auto; align-content: flex-start; max-height: none; }
+[data-mode="phone"] .box textarea { min-height: 72px; }
+[data-mode="phone"] .lines button { min-height: 48px; padding: 8px 12px; font-size: 1rem; }
+[data-mode="phone"] #writer #voicePanel { padding-block: 0 6px; }
 @media (min-width: 640px) and (min-height: 561px) {
   /* মাঝারি জানালা: পাশের পর্দার নিচে শুধু দরকারি বোতাম */
   [data-mode="phone"][data-side] { --wide: max(200px, 100vw - 500px); max-width: none; }
@@ -605,6 +620,7 @@ h2 { font-size: 1rem; font-weight: 600; color: var(--muted); margin-bottom: 8px;
   .tool:hover, .script .chip:not([aria-pressed="true"]):hover { background: var(--tint); }
   .orb:hover i { scale: 1.07; }
   .round:hover { background: var(--glass); }
+  .mini:hover, .lines button:not([aria-pressed="true"]):hover { background: var(--tint); }
   .list-tabs .chip:hover, .again:hover { color: var(--ink); }
   .mode:not([aria-pressed="true"]):hover i { background: var(--tint); }
   .clear-btn:hover, .remove-fav:hover { color: var(--text); }
@@ -617,7 +633,7 @@ h2 { font-size: 1rem; font-weight: 600; color: var(--muted); margin-bottom: 8px;
 @container (max-width: 520px) {
   .disc { width: 74cqi; right: -26cqi; }
   .generate-btn { flex: 1; padding: 8px 12px; }
-  #spellBtn kbd { display: none; }
+  :is(#spellBtn, #replyBtn) kbd { display: none; }
   .icon-btn { width: 56px; padding: 0; justify-content: center; }
   /* লেখাটা screen reader-এর জন্য থাকে */
   .icon-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -673,9 +689,6 @@ h2 { font-size: 1rem; font-weight: 600; color: var(--muted); margin-bottom: 8px;
   .stage { align-self: start; min-height: clamp(240px, 100svh - 76px, 420px); padding: 16px 20px 18px; border-radius: 26px; }
   .panel { border-radius: 26px; padding-top: 14px; gap: 14px; }
   #voiceStage { max-height: max(240px, 100svh - 76px); } /* লম্বা লেখা নিজের ঘরে স্ক্রল হয়, বোতাম পর্দায় থাকে */
-  #formChips { flex-basis: auto; }
-  #wayChips .orb { display: flex; align-items: center; gap: 8px; }
-  #wayChips .orb i { width: 34px; height: 34px; margin: 4px; }
   /* তিনটা একসাথে: নাম আর বিবরণ এক লাইনে, বাছাইয়ে শুধু চাপা বাবলের নাম দেখায় */
   .wants { flex-wrap: nowrap; gap: 4px; }
   #scriptChips { gap: 2px; }
@@ -699,11 +712,7 @@ h2 { font-size: 1rem; font-weight: 600; color: var(--muted); margin-bottom: 8px;
 @media (min-width: 900px) and (max-height: 720px) { .stage:not(.pc) { align-self: start; } }
 /* খুব সরু বা খুব খাটো */
 @media (max-width: 359px) {
-  #banglish { max-height: 124px; padding: 6px 0; }
-  #wayChips .orb { display: flex; align-items: center; gap: 6px; }
-  #wayChips .orb i { width: 34px; height: 34px; margin: 4px; }
-  #formChips { gap: 6px; }
-  #formChips .chip { padding: 6px 12px; }
+  .box textarea { max-height: 124px; }
 }
 @media (max-width: 359px), (max-width: 1199px) and (max-height: 560px) {
   h1 { font-size: 1.25rem; }

@@ -1,6 +1,6 @@
 // ===== ফোন: তার দিয়ে লাগানো ফোনের স্ক্রিন এখানেই দেখা আর চালানো =====
 // ফোনের সাথে কথা বলে volume-helper.pyw (scrcpy দিয়ে); এই ফাইল ছবি দেখায় আর মাউসের কাজ পাঠায়।
-import { readFrames, join, codecOf, findApps } from "./phone-core.js";
+import { readFrames, join, codecOf, findApps, swiper } from "./phone-core.js";
 import { enterVoice } from "./voice.js";
 import { appleIcon } from "./app-icons.js";
 
@@ -191,8 +191,10 @@ function spot(e) {
   return [at(e.clientX - box.left, box.width, screen.width), at(e.clientY - box.top, box.height, screen.height), screen.width, screen.height];
 }
 screen.addEventListener("mousedown", (e) => e.preventDefault()); // না হলে লেখার ঘর থেকে ফোকাস চলে যায়
+const swipe = swiper(send);
 screen.addEventListener("pointerdown", (e) => {
   if (e.button || !e.isPrimary || !canTouch()) return;
+  swipe.stop(); // স্ক্রল চলার মাঝে চাপলে আগে সেটা থামুক
   typer.focus({ preventScroll: true });
   screen.setPointerCapture(e.pointerId); // টেনে বাইরে গেলেও ছাড়ার খবর আসে
   send("down", ...spot(e));
@@ -206,7 +208,8 @@ screen.addEventListener("contextmenu", (e) => { // ডান ক্লিক = �
 screen.addEventListener("wheel", (e) => {
   if (e.ctrlKey || !canTouch()) return; // Ctrl+হুইল = ব্রাউজারের zoom
   e.preventDefault();
-  send("scroll", ...spot(e), -(e.deltaMode ? e.deltaY * 33 : e.deltaY) / 100);
+  // 1.5 = স্ক্রলের গতি; বাড়ালে এক ঘুরানে বেশি সরবে
+  swipe.wheel(...spot(e), -(e.deltaMode ? e.deltaY * 33 : e.deltaY) * (screen.height / 1000) * 1.5);
 }, { passive: false });
 $("phoneKeys").addEventListener("click", (e) => {
   const job = e.target.closest("button")?.dataset.value;
@@ -327,10 +330,10 @@ $("fromPhone").addEventListener("click", async () => {
     console.warn("clipboard", e);
   }
   box.focus();
-  if (!text) return showToast(tr("আগে ফোনে লেখাটা কপি করুন, বা এখানে Ctrl+V চাপুন", "Copy the text on the phone first, or press Ctrl+V here"));
+  if (!text) return showToast(tr("আগে লেখাটা কপি করুন, বা এখানে Ctrl+V চাপুন", "Copy the text first, or press Ctrl+V here"));
   if (reply) box.select(); // আগের মেসেজের জায়গায় বসে
   document.execCommand("insertText", false, text); // এভাবে দিলে Ctrl+Z-ও চলে
-  if (reply) box.dispatchEvent(new Event("paste")); // reply.js হাতে পেস্ট করার মতোই ধরে, Claude লেখা শুরু করে
+  box.dispatchEvent(new Event("paste")); // reply.js হাতে পেস্ট করার মতোই ধরে, Claude লেখা শুরু করে
 });
 
 // ===== কপি, পেস্ট, স্ক্রিনশট =====

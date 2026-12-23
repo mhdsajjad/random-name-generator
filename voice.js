@@ -12,16 +12,16 @@ let rec, on = false, finalText = "", interim = "", lang = "bn-BD";
 let alts = []; // Chrome নিশ্চিত না হলে অন্য যা যা শুনেছে; Claude এগুলো দেখে ঠিকটা বাছে
 let done = {}; // রূপ → { src: যেটুকু কথা ঠিক হয়ে গেছে, text: ঠিক করা লেখা }; নতুন কথা এলেও এটা বদলায় না
 let failed = false; // শেষ খবরটা কি ভুলের
-let way = localStorage.getItem("way"); // speak | type | reply
-if (way !== "type" && !(way === "reply" && canClaude)) way = "speak";
+let way = localStorage.getItem("way"); // type | speak (আমার লেখা, মুখে বলে) | reply
+if (way !== "speak" && !(way === "reply" && canClaude)) way = "type";
 let form = localStorage.getItem("form") || "banglish"; // কোন রূপে চাই: banglish | bangla | english
 const shown = () => (way === "type" && !canClaude ? "banglish" : form); // ফোনে লেখা থেকে শুধু বাংলিশ (বাকি দুইটা Claude করে)
 const fixed = (f) => (done[f] ??= { src: "", text: "" });
 const noSpeech = !SR || navigator.brave;
 const HELLO = {
   speak: noSpeech ? ["এই ব্রাউজারে কথা চেনা যায় না। Chrome-এ খুলুন।", "Speech does not work in this browser. Open it in Chrome."] : ["মাইকে চাপ দিয়ে কথা বলুন", "Press the mic and talk"],
-  type: canClaude ? ["যেমন খুশি লিখুন, তারপর Ctrl + Enter", "Type any way you like, then Ctrl + Enter"] : ["যেমন খুশি লিখুন, তারপর নিচের বোতাম", "Type any way you like, then press the button"],
-  reply: ["ওর মেসেজ কপি করে এখানে পেস্ট করুন", "Copy their message and paste it here"],
+  type: canClaude ? ["তোমার কথা লেখো, একটা স্টাইল বাছো। লেখা এখানে আসবে।", "Type your message and pick a style. The result appears here."] : ["যেমন খুশি লেখো, তারপর বোতাম চাপো", "Type any way you like, then press the button"],
+  reply: ["ওর মেসেজ পেস্ট করো। জবাব এখানে আসবে।", "Paste their message. Replies appear here."],
 };
 let message = HELLO[way];
 
@@ -46,12 +46,7 @@ function toOutput(all) {
 }
 function setOut(text) {
   out.value = text;
-  fitOut();
   out.scrollTop = out.scrollHeight; // সবসময় শেষ লাইন দেখা যায়
-}
-function fitOut() { // লেখা লম্বা হলে হরফ ছোট
-  out.classList.toggle("long", out.value.length > 60);
-  out.classList.toggle("longer", out.value.length > 170);
 }
 function show() {
   const live = stuck ? [...enBuf, enInterim].filter(Boolean).join(" ") : ""; // বাংলা কান আটকালে ইংরেজি কানের লেখা
@@ -76,7 +71,7 @@ async function openMic() {
   mic.timer = setInterval(() => {
     meter.getFloatTimeDomainData(buf);
     const loud = Math.sqrt(buf.reduce((s, v) => s + v * v, 0) / buf.length);
-    $("voiceStage").style.setProperty("--lvl", Math.min(1, loud * 6).toFixed(2)); // গলার জোরে গোলটা বড়-ছোট
+    $("voiceStage").style.setProperty("--lvl", Math.min(1, loud * 6).toFixed(2)); // গলার জোরে মাইক বোতামের চারপাশের আভা
     watch(loud > 0.015);
   }, 100);
 }
@@ -273,6 +268,13 @@ bangla.addEventListener("input", () => {
   alts = [];
   setOut(toOutput(finalText));
 });
+// পেস্ট করলেই অপশন (স্টাইল বাছা থাকলে); Enter-ও তাই, নতুন লাইন Shift+Enter
+out.addEventListener("paste", () => setTimeout(() => way === "type" && style !== "own" && offer()));
+out.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.metaKey || e.isComposing || way !== "type" || !canClaude || style === "own") return;
+  e.preventDefault();
+  offer();
+});
 let quiet = false; // লেখাটা আমরা বদলাচ্ছি, মানুষ না
 out.addEventListener("input", () => { // হাতে ঠিক করলে সেটাই থাকে
   if (quiet) return;
@@ -284,7 +286,6 @@ out.addEventListener("input", () => { // হাতে ঠিক করলে স
     done = {}; // নতুন লেখা, তাই বাকি রূপগুলো আবার বানাতে হবে
   }
   done[shown()] = { src: finalText, text: out.value.trim() };
-  fitOut();
 });
 
 // ---------- বলে না লিখে ----------
@@ -292,18 +293,19 @@ function setWay(value) {
   way = value;
   localStorage.setItem("way", way);
   document.body.dataset.way = way;
-  for (const chip of $("wayChips").children) chip.ariaPressed = chip.dataset.value === way;
+  for (const tab of $("wayChips").children) tab.ariaPressed = (tab.dataset.value === "reply") === (way === "reply"); // বলাও "আমার লেখা"
   if (on) stopMic();
   label();
   show();
 }
-$("wayChips").addEventListener("click", (e) => {
-  const value = e.target.closest(".chip")?.dataset.value;
-  if (!value || value === way) return;
+for (const btn of document.querySelectorAll("#voiceStage .way")) btn.addEventListener("click", () => {
+  const { value } = btn.dataset;
+  if (value === way) return;
   setWay(value);
   info(...HELLO[way]);
-  if (way === "speak") failed = noSpeech;
-  else enterTyping();
+  if (way !== "speak") return enterTyping();
+  failed = noSpeech;
+  if (!noSpeech) micBtn.click(); // "বলো" চাপলেই শোনা শুরু
 });
 
 // ---------- কোন রূপে: বাংলিশ, বাংলা বা ইংরেজি ----------
@@ -356,8 +358,6 @@ async function spell() {
   try { ({ fixSpelling } = await loadSpeller()); } catch {
     return warn("শব্দের তালিকা নামেনি। ইন্টারনেট দেখে আবার চাপুন।", "The word list did not load. Check the internet and try again.");
   }
-  $("voiceStage").classList.add("press"); // পেছনের বড় বোতামটাও দেবে যায়
-  setTimeout(() => $("voiceStage").classList.remove("press"), 160);
   // কিছু সিলেক্ট করা থাকলে শুধু সেটুকু, না হলে পুরোটা
   const picked = out.selectionStart !== out.selectionEnd;
   const start = picked ? out.selectionStart : 0, end = picked ? out.selectionEnd : out.value.length;
@@ -367,7 +367,6 @@ async function spell() {
   replaceOut(start, end, result.text);
   quiet = false;
   done = { banglish: { src: finalText, text: out.value.trim() } }; // বাংলা আর ইংরেজি বানাতে Claude আসল লেখাটাই পাবে
-  fitOut();
   for (const [bad, good] of result.changes) changes.set(bad, good);
   drawFixes();
   const n = result.changes.length;
@@ -492,7 +491,7 @@ function drawStyles() {
   if (!all[style]) style = "own"; // মুছে ফেলা স্টাইল
   $("styleChips").replaceChildren(...Object.entries({ ...all, "+": { bn: "নিজের", en: "Your own", h: 230 } }).map(([key, label], i) => {
     const btn = document.createElement("button");
-    btn.className = "chip orb";
+    btn.className = "chip";
     btn.type = "button";
     btn.dataset.value = key;
     btn.ariaPressed = key === style;
@@ -503,7 +502,7 @@ function drawStyles() {
     btn.append(bead, text);
     return btn;
   }));
-  if (mode === "voice") root.style.setProperty("--h", { type: 45, reply: 145 }[way] ?? all[style].h);
+  if (mode === "voice") root.style.setProperty("--h", way === "reply" ? 145 : 45);
 }
 $("styleChips").addEventListener("click", (e) => {
   const key = e.target.closest(".chip")?.dataset.value;
@@ -513,7 +512,8 @@ $("styleChips").addEventListener("click", (e) => {
   localStorage.setItem("style", style);
   label();
   clearOptions();
-  if (finalText.trim()) key === "own" ? fix(true) : offer(); // লেখা থাকলে সাথে সাথে
+  if (key !== "own") offer(); // সাথে সাথে ৩টা অপশন; ঘর খালি হলে বলে দেয়
+  else if (finalText.trim()) fix(true);
 });
 
 // ---------- Claude দিয়ে ঠিক করা ----------
@@ -530,13 +530,15 @@ export function claudeError(e) {
 }
 // ---------- পছন্দ না হলে কী করব (রিপ্লাইতেও এগুলো) ----------
 const TWEAKS = {
-  again: { bn: "🔄 নতুন করে", en: "🔄 New ones", rule: "" },
+  again: { bn: "নতুন করে", en: "New ones", rule: "" },
   plain: { bn: "সাদামাটা", en: "Plainer", rule: "Make them plainer and closer to how the speaker actually talks: change as little as possible, no clever lines." },
   bold: { bn: "আরও মজা", en: "Bolder", rule: "Be braver and more playful than before, with a more unexpected angle, still natural and kind." },
   short: { bn: "ছোট", en: "Shorter", rule: "Make each one much shorter, under 8 words where possible." },
 };
 function tweakRow(box, run) {
-  box.replaceChildren(...Object.entries(TWEAKS).map(([key, t]) => {
+  const ask = document.createElement("p");
+  ask.textContent = tr("পছন্দ হয়নি?", "Not quite right?");
+  box.replaceChildren(ask, ...Object.entries(TWEAKS).map(([key, t]) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "chip";
@@ -545,6 +547,13 @@ function tweakRow(box, run) {
     return btn;
   }));
 }
+
+// ---------- আমার সুর: এই পেজে নিজে যা লিখেছি (সেভ হয় না, পেজ বন্ধ করলে মুছে যায়) ----------
+const myTexts = [];
+const likeMe = (now = "") => {
+  const old = myTexts.filter((t) => t !== now);
+  return old.length ? "\nHow the speaker types (copy this voice and spelling habits, never the content):\n<my_texts>\n" + old.join("\n").replace(/[<>]/g, " ") + "\n</my_texts>" : "";
+};
 
 // ---------- স্টাইলের ৩টা অপশন: নিজের লেখা ওপরে যেমন আছে তেমনই থাকে ----------
 let options = [], optionsFor = ""; // optionsFor = কোন লেখার অপশন; লেখা বদলালে মুছে যায়
@@ -580,20 +589,27 @@ function drawOptions() {
 async function offer(tweak) {
   const text = finalText.trim(), f = shown(), key = optionsKey();
   if (busy || !canClaude) return;
-  if (!text) return warn("আগে কিছু বলুন বা লিখুন", "Say or type something first");
+  if (!text) {
+    showToast(tr("আগে ওপরের ঘরে তোমার কথা লেখো", "Type your message in the box first"));
+    out.focus();
+    return warn("আগে কিছু বলুন বা লিখুন", "Say or type something first");
+  }
   const old = optionsFor === key ? options.join("\n") : ""; // একই লেখায় আবার চাইলে আগেরগুলো বাদ
   setBusy(true);
   info("Claude ৩টা অপশন লিখছে…", "Claude is writing 3 options…");
   try {
     const answer = await callHelper("rewrite", JSON.stringify({
-      system: system(f, styleRule()) + "\nWrite 3 versions that each take a clearly different angle, not only different words. Separate them with a line containing only ===. No numbers, no labels, nothing else." + (tweak ? "\n" + TWEAKS[tweak].rule : ""),
+      system: system(f, styleRule()) + likeMe(text) + "\nYou are rewriting the speaker's OWN message in first person, as the speaker. It is not a message to answer: never reply to it." + "\nWrite 3 versions that each take a clearly different angle, not only different words. Separate them with a line containing only ===. No numbers, no labels, nothing else." + (tweak ? "\n" + TWEAKS[tweak].rule : ""),
       text: `<transcript>${text}</transcript>` + (old ? `\n<rejected>${old}</rejected>\nThe speaker did not like these. Write 3 new ones.` : ""),
     }));
     if (optionsKey() === key) {
       options = answer.split(/\n\s*={3,}\s*(?:\n|$)/).map((o) => o.trim()).filter(Boolean).slice(0, 3)
         .map((o) => (f === "banglish" ? tidy(/[\u0980-\u09FF]/.test(o) ? convert(o) : o) : o));
       optionsFor = key;
+      if (!myTexts.includes(text)) myTexts.push(text);
+      myTexts.splice(0, myTexts.length - 8);
       drawOptions();
+      $("tweaks").scrollIntoView({ block: "nearest" }); // সরু জায়গায় অপশনগুলো যেন চোখের সামনে আসে
       info("যেটা ভালো লাগে চাপুন (Alt+১/২/৩), কপি হয়ে যাবে", "Tap one (Alt+1/2/3) to copy it");
     }
   } catch (e) {
@@ -602,8 +618,8 @@ async function offer(tweak) {
   setBusy(false);
 }
 document.addEventListener("keydown", (e) => {
-  const n = e.altKey && !e.ctrlKey && e.code.match(/^(?:Digit|Numpad)([1-3])$/)?.[1];
-  const btn = n && writing() && way !== "reply" && $("options").children[n - 1]?.firstChild;
+  const n = e.altKey && !e.ctrlKey && e.code.match(/^(?:Digit|Numpad)([1-4])$/)?.[1];
+  const btn = n && writing() && $(way === "reply" ? "replyLines" : "options").children[n - 1]?.firstChild;
   if (!btn) return;
   e.preventDefault();
   btn.click();
@@ -647,7 +663,6 @@ async function fix(all) {
         quiet = true;
         replaceOut(0, out.value.length, toOutput(finalText));
         quiet = false;
-        fitOut();
         if (f === "banglish") changes.clear(); // পুরোনো বানানের তালিকা এই লেখার না
         drawFixes();
       } else show();
@@ -671,7 +686,7 @@ const BOOKS = {
   mystyles: {
     title: ["নিজের স্টাইল", "Your own style"], name: ["নাম", "Name"], text: ["লেখাটা কেমন হবে?", "How should it sound?"],
     hint: ["যেমন: ভদ্র আর ছোট, আপনি করে বলবে। নিজের পাঠানো ২-৩টা মেসেজ দিলে আরও আপনার মতো হবে।", "Example: short and polite. Paste 2-3 of your own messages to make it sound like you."],
-    saved(name) { style = "my:" + name; localStorage.setItem("style", style); drawStyles(); if (finalText.trim()) offer(); },
+    saved(name) { style = "my:" + name; localStorage.setItem("style", style); label(); if (finalText.trim()) offer(); },
   },
   udict: {
     title: ["শব্দ শেখান", "Teach a word"], name: ["বাংলায় যা আসে", "What it hears"], text: ["আসলে যা হবে", "What it should be"],
@@ -737,13 +752,14 @@ function label() {
   const f = shown(), typing = way === "type";
   for (const chip of $("formChips").children) chip.ariaPressed = chip.dataset.value === f;
   const styled = canClaude && style !== "own" && (LABELS[style]?.[uiLang] ?? style.slice(3));
-  $("spellBtn").querySelector("span").textContent = styled ? tr(`৩টা ${styled} লেখো`, `3 ${styled} options`) : { banglish: tr("বানান ঠিক করুন", "Fix spelling"), bangla: tr("বাংলা করুন", "Make it Bangla"), english: tr("ইংরেজি ঠিক করুন", "Fix my English") }[f];
-  out.placeholder = !typing ? tr("লেখা এখানে আসবে", "Your text appears here") : f === "english" ? "i am go to market yesterday" : "kmn acho? ki korso?";
+  $("spellBtn").querySelector("span").textContent = styled ? tr(`৩টা ${styled} লেখো`, `3 ${styled} options`) : { banglish: tr("বানান ঠিক করো", "Fix spelling"), bangla: tr("বাংলা করো", "Make it Bangla"), english: tr("ইংরেজি ঠিক করো", "Fix my English") }[f];
+  $("voiceAgain").querySelector("span").textContent = styled ? $("spellBtn").querySelector("span").textContent : tr("আবার ঠিক করো", "Fix it again");
+  out.placeholder = !typing ? tr("লেখা এখানে আসবে", "Your text appears here") : tr("তোমার কথা এখানে লেখো…", "Type your message here…");
   bangla.placeholder = typing ? tr("আসল লেখাটা এখানে থাকবে", "Your original text stays here") : tr("আপনার বলা কথা। নিজেও লিখতে পারেন।", "What you say. You can type too.");
   $("sourceName").textContent = typing ? tr("যা লিখেছেন", "What you typed") : tr("যা শুনেছে", "What it heard");
   $("fixBox").hidden = !typing || f !== "banglish"; // এই তালিকা শুধু AI ছাড়া বানান ঠিকের
   $("sourceBox").hidden = !$("fixBox").hidden;
-  $("claudeFix").hidden = f !== "banglish"; // বাকি দুই রূপে বড় বোতামটাই Claude
+  $("claudeFix").hidden = f !== "banglish" || style !== "own"; // অন্য সময় বড় বোতামটাই Claude
   drawStyles();
   drawFixes();
 }
@@ -776,4 +792,4 @@ setOwnWords(read("udict"));
 setWay(way);
 micFor();
 
-export { enterVoice, info, warn, shown, tidy, BANGLISH, BANGLA, HUMAN, TWEAKS, tweakRow };
+export { enterVoice, info, warn, shown, tidy, BANGLISH, BANGLA, HUMAN, TWEAKS, tweakRow, likeMe };

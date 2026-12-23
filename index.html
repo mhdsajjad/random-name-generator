@@ -140,61 +140,68 @@
          class speak/typing/replying = কোন বাবলে দেখাবে, own = রিপ্লাই ছাড়া দুইটাতেই -->
     <div id="writer">
     <section class="stage" id="voiceStage" data-for="voice" hidden>
-      <div class="disc" aria-hidden="true"></div>
-      <div class="ways">
+      <!-- বামে (সরু হলে ওপরে) যা দিই: পথ → লেখা → স্টাইল → বোতাম -->
+      <div class="ask">
         <div id="wayChips">
-          <button class="chip orb" data-value="speak" type="button" style="--h: 200"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg></i><span data-en="Speak">বলে</span></button>
-          <button class="chip orb" data-value="type" type="button" style="--h: 45"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12.5" rx="3" /><path d="M6.5 10h.01M10.2 10h.01M13.9 10h.01M17.5 10h.01M8 14.5h8" /></svg></i><span data-en="Type">লিখে</span></button>
-          <button class="chip orb" data-value="reply" type="button" style="--h: 145" data-claude><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6 4 11.5 9.5 17M4 11.5h9.5a6.5 6.5 0 0 1 6.5 6.5v1" /></svg></i><span data-en="Reply">রিপ্লাই</span></button>
+          <button class="chip way" data-value="type" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5l1-4.2L16.2 4.6a1.8 1.8 0 0 1 2.6 0l.6.6a1.8 1.8 0 0 1 0 2.6L8.7 18.5z" /></svg><b data-en="My text">আমার লেখা</b><small data-en="rewrite it as me">আমার হয়ে গুছিয়ে দাও</small></button>
+          <button class="chip way" data-value="reply" type="button" data-claude><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6 4 11.5 9.5 17M4 11.5h9.5a6.5 6.5 0 0 1 6.5 6.5v1" /></svg><b data-en="Their message">ওর মেসেজ</b><small data-en="answer it as me">আমার হয়ে জবাব দাও</small></button>
         </div>
-        <p id="voiceStatus" role="status"></p>
-        <!-- একই কথা কোন রূপে; কপি বোতাম এটাই নেয় -->
-        <div class="chips script" id="formChips">
-          <button class="chip" data-value="banglish" type="button" data-en="Banglish">বাংলিশ</button>
-          <button class="chip" data-value="bangla" type="button" data-en="Bangla">বাংলা</button>
-          <button class="chip" data-value="english" type="button" data-en="English">ইংরেজি</button>
+        <div class="box">
+          <textarea class="own" id="banglish" aria-label="লেখা" rows="3" spellcheck="false"></textarea>
+          <textarea class="replying" id="theirText" aria-label="ওর মেসেজ" rows="3" maxlength="4000" autocomplete="off" spellcheck="false"></textarea>
+          <div class="box-tools">
+            <button class="mini way typing" data-value="speak" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg><span data-en="Speak">বলো</span></button>
+            <button class="mini way speak" data-value="type" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12.5" rx="3" /><path d="M6.5 10h.01M10.2 10h.01M13.9 10h.01M17.5 10h.01M8 14.5h8" /></svg><span data-en="Type">লেখো</span></button>
+            <button class="mini" id="fromPhone" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v11.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" /><rect x="9" y="3" width="6" height="4" rx="1.5" /></svg><span data-en="Paste">পেস্ট</span></button>
+            <button class="mini own" id="voiceCopy" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5" /><path d="M15.5 5.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2" /></svg>
+              <span data-en="Copy">কপি</span>
+            </button>
+            <button class="mini own" id="voiceClear" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+              <span data-en="Clear">মুছুন</span>
+            </button>
+            <button class="mini replying" id="replyNew" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              <span data-en="New person">নতুন মানুষ</span>
+            </button>
+          </div>
+        </div>
+        <div class="how">
+          <h2 data-en="Style" data-claude>স্টাইল</h2>
+          <!-- একই কথা কোন রূপে; কপি বোতাম এটাই নেয় -->
+          <div class="chips" id="formChips">
+            <button class="chip" data-value="banglish" type="button" data-en="Banglish">বাংলিশ</button>
+            <button class="chip" data-value="bangla" type="button" data-en="Bangla">বাংলা</button>
+            <button class="chip" data-value="english" type="button" data-en="English">ইংরেজি</button>
+          </div>
+        </div>
+        <div class="chips own" id="styleChips" data-claude></div>
+        <div class="chips replying" id="replyKinds"></div>
+        <div class="actions">
+          <button class="generate-btn replying" id="replyBtn" type="button"><span></span><kbd>Ctrl ↵</kbd></button>
+          <button class="generate-btn typing" id="spellBtn" type="button"><span></span><kbd>Ctrl ↵</kbd></button>
+          <button class="icon-btn typing" id="claudeFix" type="button" title="Claude দিয়ে ঠিক করুন" data-claude>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l1.9 5.6L19.5 12l-5.6 2.4L12 20l-1.9-5.6L4.5 12l5.6-2.4z" /></svg>
+            <span>Claude</span>
+          </button>
+          <button class="generate-btn speak" id="micBtn" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg><span></span></button>
+          <button class="generate-btn speak" id="voiceAgain" type="button" data-claude><span></span></button>
         </div>
       </div>
-      <!-- শুধু ফোনের পাশে খুললে: ফোনে কপি করা লেখা (পিসির clipboard-এ চলে আসে) নিচের ঘরে বসায় -->
-      <button id="fromPhone" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v11.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" /><rect x="9" y="3" width="6" height="4" rx="1.5" /></svg><span data-en="Put the copied text here">কপি করা লেখা এখানে বসাও</span></button>
-      <textarea class="name-main line own" id="banglish" aria-label="লেখা" rows="3" spellcheck="false"></textarea>
-      <!-- স্টাইলের ৩টা অপশন: ওপরের নিজের লেখা বদলায় না; চাপলে কপি (Alt+১/২/৩) -->
-      <ol class="own" id="options" aria-live="polite"></ol>
-      <div class="chips own tweaks" id="tweaks"></div>
-      <textarea class="replying" id="theirText" aria-label="ওর মেসেজ" rows="2" maxlength="4000" autocomplete="off" spellcheck="false"></textarea>
-      <ol class="replying" id="replyLines" aria-live="polite"></ol>
-      <div class="chips replying tweaks" id="replyTweaks"></div>
-      <div class="actions">
-        <button class="generate-btn replying" id="replyBtn" type="button"><span></span><kbd>Ctrl ↵</kbd></button>
-        <button class="icon-btn replying" id="replyNew" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-          <span data-en="New person">নতুন মানুষ</span>
-        </button>
-        <button class="generate-btn typing" id="spellBtn" type="button"><span></span><kbd>Ctrl ↵</kbd></button>
-        <button class="generate-btn speak" id="micBtn" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg><span></span></button>
-        <button class="icon-btn typing" id="claudeFix" type="button" title="Claude দিয়ে ঠিক করুন" data-claude>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l1.9 5.6L19.5 12l-5.6 2.4L12 20l-1.9-5.6L4.5 12l5.6-2.4z" /></svg>
-          <span>Claude</span>
-        </button>
-        <button class="icon-btn own" id="voiceCopy" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5" /><path d="M15.5 5.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2" /></svg>
-          <span data-en="Copy">কপি</span>
-        </button>
-        <button class="icon-btn speak" id="voiceAgain" type="button" data-claude>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9.5M20 4.5v5h-5" /></svg>
-          <span data-en="Again">আবার</span>
-        </button>
-        <button class="icon-btn own" id="voiceClear" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
-          <span data-en="Clear">মুছুন</span>
-        </button>
+      <!-- ডানে (সরু হলে নিচে) যা পাই: খবরের লাইন → অপশন (চাপলে কপি, Alt+১/২/৩) → পছন্দ না হলে -->
+      <div class="got">
+        <p id="voiceStatus" role="status"></p>
+        <ol class="own lines" id="options" aria-live="polite"></ol>
+        <div class="own tweaks" id="tweaks"></div>
+        <ol class="replying lines" id="replyLines" aria-live="polite"></ol>
+        <div class="replying tweaks" id="replyTweaks"></div>
       </div>
     </section>
+    <!-- সবসময় লাগে না, তাই ভাঁজ করা -->
     <section class="panel" id="voicePanel" data-for="voice" hidden>
-      <div class="group own" data-claude>
-        <h2 data-en="Style, written by Claude">স্টাইল, লেখে Claude</h2>
-        <div class="orbs" id="styleChips"></div>
-      </div>
+      <details>
+      <summary><span class="typing" data-en="What changed">কী বদলেছে</span><span class="speak" data-en="Speaking language, what it heard">কোন ভাষায় বলছি, কী শুনেছে</span><span class="replying" data-en="Conversation so far">আগের কথাবার্তা</span></summary>
       <div class="group speak">
         <h2 data-en="You are speaking">কী ভাষায় বলছেন</h2>
         <div class="orbs" id="micLangChips">
@@ -217,15 +224,9 @@
         <textarea id="bangla" spellcheck="false"></textarea>
         <label class="auto speak" data-claude><input type="checkbox" id="autoFix" /><span data-en="Claude fixes it when I stop">থামলে Claude নিজে ঠিক করবে</span></label>
       </div>
-      <div class="group replying">
-        <h2 data-en="Kind of reply">কেমন রিপ্লাই</h2>
-        <div class="orbs" id="replyKinds"></div>
-      </div>
-      <div class="lists replying">
-        <h2 data-en="Conversation">কথাবার্তা</h2>
-        <ul id="replyLog"></ul>
-      </div>
+      <ul class="replying" id="replyLog"></ul>
       <p class="live-note replying" data-en="Messages go to Claude to be answered. Nothing is saved here; closing the page erases it.">মেসেজ Claude-এর কাছে যায় রিপ্লাই লিখতে। এখানে কিছু সেভ হয় না, পেজ বন্ধ করলেই মুছে যায়।</p>
+      </details>
     </section>
     </div>
 
