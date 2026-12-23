@@ -30,6 +30,61 @@ export function join(a, b) {
   return both;
 }
 
+// মসৃণ স্ক্রল: হুইলকে ফোনে "আঙুল টানা" বানাই, তাই ফোন নিজের মতোই মাখনের মতো সরে।
+// dy = আঙুল কতটা সরবে (ছবির পিক্সেলে, ঋণাত্মক = উপরে)
+export function swiper(send, later = (run) => setTimeout(run, 16)) {
+  const SHORTEST = 60; // এর কম টানলে ফোন ভাবে "চাপ দিল"
+  let f = null; // চলতি আঙুল
+  const touch = (kind) => send(kind, f.x, Math.round(f.y), f.w, f.h);
+  const press = (y) => {
+    Object.assign(f, { y, from: y, idle: 0 });
+    touch("down");
+  };
+  const stop = () => {
+    if (f) touch("up");
+    f = null;
+  };
+  function step(mine) {
+    if (f !== mine) return; // আগেই থেমেছে
+    const move = Math.abs(f.left) < 1 ? f.left : f.left * 0.22; // প্রতি ধাপে বাকিটার কিছুটা: শেষে আস্তে থামে
+    const want = f.y + move;
+    const y = Math.max(f.h * 0.12, Math.min(f.h * 0.88, want));
+    const seen = Math.round(f.y);
+    f.left -= y - f.y;
+    f.y = y;
+    if (Math.round(y) !== seen) {
+      f.idle = 0;
+      touch("move");
+    } else f.idle++;
+    if (y !== want) { // কিনারায় পৌঁছে গেছে: আঙুল তুলে আবার ধরি
+      touch("up");
+      if (Math.abs(f.left) < SHORTEST) return void (f = null);
+      press(f.h * (f.left < 0 ? 0.8 : 0.2));
+    } else if (f.idle > 6) {
+      const short = SHORTEST - Math.abs(f.y - f.from);
+      if (short <= 0) return stop();
+      f.left = short * f.way;
+      f.idle = 0;
+    }
+    later(() => step(mine));
+  }
+  return {
+    stop,
+    wheel(x, y, w, h, dy) {
+      if (!dy) return;
+      const fresh = !f;
+      if (fresh) f = { x, w, h, left: 0 };
+      f.way = Math.sign(dy);
+      f.left = Math.max(-h * 1.5, Math.min(h * 1.5, f.left + dy)); // বেশি জমতে দিই না
+      f.idle = 0;
+      if (!fresh) return;
+      press(Math.max(h * 0.25, Math.min(h * 0.75, y)));
+      const mine = f;
+      later(() => step(mine));
+    },
+  };
+}
+
 // H.264-এর সেটিংস (SPS) থেকে ব্রাউজার যে নাম চেনে, যেমন avc1.42c029
 export function codecOf(config) {
   const at = config.findIndex((byte, i) => byte === 1 && (config[i + 1] & 31) === 7);

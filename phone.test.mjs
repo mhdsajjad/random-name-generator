@@ -1,6 +1,6 @@
 // চালাও: node phone.test.mjs — টুকরো যেভাবেই ভাঙুক, ছবিগুলো ঠিকঠাক আলাদা হয় কি না
 import assert from "node:assert";
-import { readFrames, codecOf, findApps } from "./phone-core.js";
+import { readFrames, codecOf, findApps, swiper } from "./phone-core.js";
 import { appleIcon } from "./app-icons.js";
 
 const packet = (flags, time, data) => {
@@ -31,4 +31,23 @@ assert.equal(find("").split(",").length, 6);
 // চেনা অ্যাপে আঁকা আইকন, অচেনাতে (আর JS-এর নিজের নামে) ফোনের নিজেরটাই থাকে
 assert.match(decodeURIComponent(appleIcon("com.any.dialer")), /^data:image\/svg\+xml,<svg .*<\/svg>$/);
 for (const id of ["com.example.dialer.pro", "com.example.constructor"]) assert.equal(appleIcon(id), undefined);
+// মসৃণ স্ক্রল: আঙুল নামে, ধীরে সরে, ওঠে; ছোট স্ক্রলও যেন "চাপ" না হয়; বড় স্ক্রলে কিনারা পেরোয় না
+for (const dy of [-5, 5, -200, 5000]) {
+  const sent = [], runs = [];
+  const swipe = swiper((...e) => sent.push(e), (run) => runs.push(run));
+  swipe.wheel(300, 1270, 576, 1280, dy);
+  for (let i = 0; runs.length; i++) {
+    assert.ok(i < 500, "থামছে না");
+    runs.shift()();
+  }
+  assert.equal(sent[0][0], "down");
+  assert.equal(sent.at(-1)[0], "up");
+  let start, far = 0;
+  for (const [kind, , y] of sent) {
+    assert.ok(y >= 153 && y <= 1127, `${y}`);
+    if (kind === "down") [start, far] = [y, 0];
+    far = Math.max(far, Math.abs(y - start));
+    if (kind === "up") assert.ok(far >= 55, `${dy}: ${far}`);
+  }
+}
 console.log("ok: phone");
