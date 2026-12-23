@@ -491,8 +491,8 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     generate();
   }
-  // কথা: ১-৮ চাপলে ঐ ধরনের লাইন (বাংলা কিবোর্ডেও চলে, তাই e.code)
-  const number = e.code.match(/^(?:Digit|Numpad)([1-8])$/)?.[1];
+  // কথা: ১-৯ চাপলে ঐ ধরনের লাইন (বাংলা কিবোর্ডেও চলে, তাই e.code)
+  const number = e.code.match(/^(?:Digit|Numpad)([1-9])$/)?.[1];
   if (number && mode === "talk") $("genreChips").children[number - 1].click();
   if (number && mode === "pick") $("choiceChips").children[number - 1]?.click(); // ১-৪: নাম, সিরিজ, মিউজিক, তিনটাই
 });
