@@ -1,6 +1,8 @@
 // ===== ফোন: তার দিয়ে লাগানো ফোনের স্ক্রিন এখানেই দেখা আর চালানো =====
 // ফোনের সাথে কথা বলে volume-helper.pyw (scrcpy দিয়ে); এই ফাইল ছবি দেখায় আর মাউসের কাজ পাঠায়।
 import { readFrames, join, codecOf } from "./phone-core.js";
+import { enterVoice } from "./voice.js";
+import { appleIcon } from "./app-icons.js";
 
 const HELPER = "http://127.0.0.1:5599";
 const VIEWS = { screen: "/phone", back: "/phone/back", front: "/phone/front" };
@@ -34,6 +36,8 @@ function showPhone() {
   }
   $("phoneCamo").disabled = camoBusy || !(canTouch() || camo);
   $("phoneCamo").ariaPressed = camo;
+  for (const btn of $("phoneSides").children) btn.ariaPressed = btn.dataset.value === side();
+  $("appGrid").inert = $("appDock").inert = !canTouch();
   const notes = {
     on: "",
     wait: tr("ফোন খুঁজছি…", "Looking for the phone…"),
@@ -52,13 +56,14 @@ function draw(frame) {
   const [w, h] = [frame.displayWidth, frame.displayHeight];
   if (screen.width !== w || screen.height !== h) { // ফোন ঘোরালে মাপ বদলায়
     [screen.width, screen.height] = [w, h];
-    screen.style.setProperty("--ratio", w / h);
+    document.body.style.setProperty("--ratio", w / h);
   }
   pen.drawImage(frame, 0, 0);
   frame.close();
   if (state !== "on") {
     state = "on";
     showPhone();
+    if (side() === "apps") loadApps(); // তার খুলে আবার লাগালে
   }
 }
 
@@ -146,7 +151,10 @@ function watch() {
   }
 }
 $("modeChips").addEventListener("click", watch);
-$("uiLangBtn").addEventListener("click", showPhone);
+$("uiLangBtn").addEventListener("click", () => {
+  showPhone();
+  drawApps();
+});
 setInterval(watch, 2000);
 
 setupChips("phoneViews", (value) => {
@@ -231,6 +239,99 @@ $("phoneCamo").addEventListener("click", async () => {
         : tr("Camo বন্ধ হয়েছে", "Camo is off"));
 });
 
+// ===== ফোনের পাশে: সব অ্যাপ, বা বাংলিশ ট্যাবের লেখার অংশটা =====
+$("phoneSides").addEventListener("click", (e) => {
+  const value = e.target.closest("button")?.dataset.value;
+  if (!value) return;
+  if (side() === value) delete document.body.dataset.side; // আবার চাপলে বন্ধ
+  else document.body.dataset.side = value;
+  render();
+  showPhone();
+  enterVoice();
+  if (side() !== "apps") return;
+  $("appSearch").value = "";
+  drawApps();
+  $("appSearch").focus();
+  loadApps();
+});
+
+let apps = []; // { id, name, icon }; বেশি ব্যবহারেরগুলো আগে, helper সাজিয়ে দেয়
+let appsBusy = false;
+let appButtons = [];
+async function loadApps() {
+  if (appsBusy) return;
+  appsBusy = true;
+  const old = apps.length;
+  let ok = false;
+  try {
+    const res = await fetch(HELPER + "/phone/apps");
+    ok = res.ok;
+    if (ok) apps = (await res.json()).apps;
+  } catch (e) {
+    console.warn("অ্যাপের তালিকা", e);
+  }
+  appsBusy = false;
+  if (apps.length !== old) drawApps(); // শুধু ক্রম বদলালে পরেরবার খুললে বসে, না হলে চাপতে গিয়ে সরে যায়
+  else if (!ok && !old) $("appNote").textContent = tr("অ্যাপের তালিকা আনা গেল না। আবার খুলে দেখুন।", "Could not get the apps. Open this again.");
+}
+function drawApps() {
+  $("appSearch").placeholder = $("appSearch").ariaLabel = tr("অ্যাপ খুঁজুন", "Search apps");
+  $("appNote").textContent = apps.length ? "" : tr("ফোন থেকে অ্যাপ আনছি…", "Getting the apps from the phone…");
+  appButtons = apps.map(({ id, name, icon: own }) => {
+    const icon = appleIcon(id) ?? (own && "data:image/png;base64," + own);
+    const btn = document.createElement("button"), pic = document.createElement(icon ? "img" : "i"), text = document.createElement("span");
+    btn.type = "button";
+    btn.title = text.textContent = name;
+    if (icon) [pic.src, pic.alt] = [icon, ""];
+    else pic.textContent = [...name][0]; // আইকন না এলে নামের প্রথম অক্ষর
+    btn.append(pic, text);
+    btn.onclick = () => openApp(id);
+    return btn;
+  });
+  filterApps();
+}
+function filterApps() {
+  const want = $("appSearch").value.trim().toLowerCase();
+  const shown = appButtons.filter((btn) => btn.title.toLowerCase().includes(want));
+  $("appDock").replaceChildren(...(want ? [] : shown.splice(0, 4))); // iPhone-এর মতো নিচে সবচেয়ে বেশি চলা চারটা
+  $("appGrid").replaceChildren(...shown);
+}
+async function openApp(id) {
+  typer.focus({ preventScroll: true });
+  try {
+    await callHelper("phone", JSON.stringify([["app", id]]));
+  } catch { // helper নতুন করে চালু হলে তালিকাটা তার আর মনে থাকে না
+    showToast(tr("খোলা গেল না, আবার চাপুন", "Could not open it, try again"));
+    loadApps();
+  }
+}
+$("appSearch").addEventListener("input", filterApps);
+$("appSearch").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") ($("appDock").firstChild ?? $("appGrid").firstChild)?.click(); // প্রথমটা খোলে
+});
+
+// বাছা রিপ্লাই বা ঠিক করা লেখা ফোনের খোলা লেখার ঘরে বসে। পাঠানোর বোতাম কখনো চাপি না, ওটা ইউজারের কাজ
+document.addEventListener("picked", ({ detail: text }) => {
+  if (side() !== "voice" || !text || !canTouch()) return;
+  send("paste", text);
+  typer.focus({ preventScroll: true }); // এরপর কিবোর্ড ফোনে লেখে
+  showToast(tr("ফোনে বসেছে। দেখে নিজে পাঠান।", "It is on the phone. Check it and send it yourself."));
+});
+$("fromPhone").addEventListener("click", async () => {
+  const reply = document.body.dataset.way === "reply", box = $(reply ? "theirText" : "banglish");
+  let text = "";
+  try {
+    text = (await navigator.clipboard.readText()).trim();
+  } catch (e) { // অনুমতি না দিলে
+    console.warn("clipboard", e);
+  }
+  box.focus();
+  if (!text) return showToast(tr("আগে ফোনে লেখাটা কপি করুন, বা এখানে Ctrl+V চাপুন", "Copy the text on the phone first, or press Ctrl+V here"));
+  if (reply) box.select(); // আগের মেসেজের জায়গায় বসে
+  document.execCommand("insertText", false, text); // এভাবে দিলে Ctrl+Z-ও চলে
+  if (reply) box.dispatchEvent(new Event("paste")); // reply.js হাতে পেস্ট করার মতোই ধরে, Claude লেখা শুরু করে
+});
+
 // ===== কপি, পেস্ট, স্ক্রিনশট =====
 function copyPhone() {
   send("copy"); // helper লেখাটা পিসির clipboard-এ রাখে
@@ -282,6 +383,27 @@ $("phoneShot").addEventListener("click", async () => {
   showPhone();
 });
 
+// পিসির ছবি বা লেখা টেনে এনে পেজের যেখানেই ছাড়ুক, ফোনে যায়; লেখার ঘরে লেখা ছাড়লে সেখানেই বসে
+const forPhone = (e) => mode === "phone" && (e.dataTransfer.types.includes("Files") || !e.target.closest("textarea, input"));
+document.addEventListener("dragover", (e) => {
+  if (!forPhone(e)) return;
+  e.preventDefault(); // না হলে ব্রাউজার ছবিটা এই পেজের জায়গায় খুলে ফেলে
+  e.dataTransfer.dropEffect = canTouch() ? "copy" : "none";
+  screen.classList.toggle("dropping", canTouch());
+});
+document.addEventListener("dragleave", (e) => e.relatedTarget || screen.classList.remove("dropping")); // জানালার বাইরে গেলে
+document.addEventListener("dragend", () => screen.classList.remove("dropping"));
+document.addEventListener("drop", async (e) => {
+  screen.classList.remove("dropping");
+  if (!forPhone(e)) return;
+  e.preventDefault();
+  const files = [...e.dataTransfer.files], images = files.filter((f) => f.type.startsWith("image/"));
+  const text = e.dataTransfer.getData("text/plain");
+  if (images.length) for (const image of images) await sendImage(image);
+  else if (files.length) showToast(tr("শুধু ছবি আর লেখা পাঠানো যায়", "Only pictures and text can be sent"));
+  else if (text) send("paste", text);
+});
+
 // ===== কিবোর্ড: লেখা (বাংলাও), পেস্ট, আর কয়েকটা বিশেষ বোতাম =====
 const KEYS = ["Enter", "Backspace", "Delete", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
 const SHORTCUTS = { KeyC: "copy", KeyX: "cut", KeyA: "selectall" }; // e.code, তাই বাংলা লেআউটেও চলে
@@ -311,7 +433,7 @@ typer.addEventListener("paste", (e) => {
 });
 typer.addEventListener("input", sendTyped);
 typer.addEventListener("compositionend", sendTyped);
-typer.addEventListener("focus", () => screen.classList.add("typing"));
-typer.addEventListener("blur", () => screen.classList.remove("typing"));
+typer.addEventListener("focus", () => screen.classList.add("focused"));
+typer.addEventListener("blur", () => screen.classList.remove("focused"));
 
 showPhone();

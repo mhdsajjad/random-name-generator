@@ -54,6 +54,7 @@ async function choose(line) {
   showToast(tr("কপি হয়েছে", "Copied"));
   draw();
   theirs.focus(); // পরের মেসেজ সোজা Ctrl+V
+  document.dispatchEvent(new CustomEvent("picked", { detail: line })); // ফোনের পাশে থাকলে phone.js ফোনেও বসায়
 }
 
 // ---------- দেখানো ----------
@@ -115,7 +116,7 @@ theirs.addEventListener("paste", () => {
   setTimeout(() => ask(true)); // লেখাটা বসার পর
 });
 document.addEventListener("keydown", (e) => {
-  if (mode !== "voice" || document.body.dataset.way !== "reply" || e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.target.closest("dialog")) return;
+  if (!writing() || document.body.dataset.way !== "reply" || e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.target.closest("dialog, #phoneType")) return;
   e.preventDefault();
   ask();
 });

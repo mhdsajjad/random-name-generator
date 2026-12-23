@@ -138,6 +138,7 @@
 
     <!-- বাংলিশ: বলে বা লিখে (voice.js); লেখা বাংলিশের বানান AI ছাড়া (spell.js), বাকিটা Claude। রিপ্লাই: reply.js।
          class speak/typing/replying = কোন বাবলে দেখাবে, own = রিপ্লাই ছাড়া দুইটাতেই -->
+    <div id="writer">
     <section class="stage" id="voiceStage" data-for="voice" hidden>
       <div class="disc" aria-hidden="true"></div>
       <div class="ways">
@@ -154,6 +155,8 @@
           <button class="chip" data-value="english" type="button" data-en="English">ইংরেজি</button>
         </div>
       </div>
+      <!-- শুধু ফোনের পাশে খুললে: ফোনে কপি করা লেখা (পিসির clipboard-এ চলে আসে) নিচের ঘরে বসায় -->
+      <button id="fromPhone" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v11.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" /><rect x="9" y="3" width="6" height="4" rx="1.5" /></svg><span data-en="Put the copied text here">কপি করা লেখা এখানে বসাও</span></button>
       <textarea class="name-main line own" id="banglish" aria-label="লেখা" rows="3" spellcheck="false"></textarea>
       <textarea class="replying" id="theirText" aria-label="ওর মেসেজ" rows="2" maxlength="4000" autocomplete="off" spellcheck="false"></textarea>
       <ol class="replying" id="replyLines" aria-live="polite"></ol>
@@ -220,6 +223,7 @@
       </div>
       <p class="live-note replying" data-en="Messages go to Claude to be answered. Nothing is saved here; closing the page erases it.">মেসেজ Claude-এর কাছে যায় রিপ্লাই লিখতে। এখানে কিছু সেভ হয় না, পেজ বন্ধ করলেই মুছে যায়।</p>
     </section>
+    </div>
 
     <!-- অডিও আর ভিডিও রেকর্ড: পিসির দুইটা অ্যাপ চালায় (record.js + volume-helper.pyw) -->
     <section class="stage recorder" id="recStage" data-for="record" hidden>
@@ -262,11 +266,16 @@
           <button class="chip" data-value="back" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5" /><path d="M15.5 11l5.5-3v8l-5.5-3" /></svg><span data-en="Back camera">পেছনের ক্যামেরা</span></button>
           <button class="chip" data-value="front" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="4" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></svg><span data-en="Front camera">সামনের ক্যামেরা</span></button>
         </div>
+        <div id="phoneSides">
+          <button data-value="apps" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="2" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="2" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="2" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2" /></svg><span data-en="Apps">অ্যাপ</span></button>
+          <button data-value="voice" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4c5 0 8.5 3 8.5 7.2S17 18.4 12 18.4c-1 0-2-.1-2.9-.4L4.5 20l1.3-3.5c-1.5-1.3-2.3-3.1-2.3-5.3C3.5 7 7 4 12 4zM8.5 9.8h7M8.5 12.8h4.5" /></svg><span data-en="Write">লেখা</span></button>
+        </div>
         <div id="phoneActions">
           <button id="phoneShot" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16" /><circle cx="12" cy="12" r="3.5" /></svg><span data-en="Screenshot">স্ক্রিনশট</span></button>
           <button id="phoneCopy" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5" /><path d="M15.5 8.5V6A2 2 0 0 0 13.5 4H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5" /></svg><span data-en="Copy">কপি</span></button>
           <button id="phonePaste" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v11.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" /><rect x="9" y="3" width="6" height="4" rx="1.5" /></svg><span data-en="Paste">পেস্ট</span></button>
         </div>
+        <p id="phoneHint" data-en="Text copied on the phone is copied on the PC too. Drop a picture or text here to send it to the phone.">ফোনে লেখা কপি করলে পিসিতেও কপি হয়। ছবি বা লেখা টেনে এনে ছাড়লে ফোনে যায়।</p>
         <div class="phone-card">
           <button data-value="sound" type="button" id="phoneSound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" /></svg><span data-en="Sound on PC">শব্দ পিসিতে</span><i aria-hidden="true"></i></button>
           <button data-value="dark" type="button" id="phoneDark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z" /></svg><span data-en="Phone display off">ফোনের পর্দা বন্ধ</span><i aria-hidden="true"></i></button>
@@ -287,6 +296,14 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <!-- ফোনের পাশে সব অ্যাপ; নাম আর আইকন সরাসরি ফোন থেকে আসে, কোথাও সেভ হয় না (phone.js) -->
+    <section id="phoneApps" data-for="apps" hidden>
+      <input id="appSearch" type="search" autocomplete="off" spellcheck="false" />
+      <p id="appNote" role="status"></p>
+      <div id="appGrid"></div>
+      <div id="appDock"></div>
     </section>
 
     <!-- পিসির ভলিউম আর উজ্জ্বলতা: হুইল, ক্লিক বা টানা (pc.js + volume-helper.pyw) -->

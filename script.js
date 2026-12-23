@@ -63,6 +63,8 @@ let choice = localStorage.getItem("choice") || "all"; // "বেছে দাও
 let focus = "names"; // তিনটাই চাইলে পাশের কাচে কোনটার বাছাই দেখাচ্ছে
 const picks = () => (choice === "all" ? ["names", "series", "music"] : [choice]);
 const view = () => (mode !== "pick" ? mode : choice === "all" ? focus : choice);
+const side = () => mode === "phone" && document.body.dataset.side; // ফোনের পাশে কী খোলা: voice (লেখা) | apps
+const writing = () => mode === "voice" || side() === "voice"; // বাংলিশের অংশটা পর্দায় আছে
 let talkLang = localStorage.getItem("talkLang") || "bangla";
 let language = "bangla";
 let gender = "any";
@@ -336,7 +338,7 @@ function render() {
     el.textContent = el.dataset[uiLang];
   });
   document.querySelectorAll("[data-for]").forEach((el) => {
-    el.hidden = !el.dataset.for.split(" ").some((name) => name === mode || name === view());
+    el.hidden = !el.dataset.for.split(" ").some((name) => [mode, view(), side()].includes(name));
   });
   if (GENRES[view()]) renderGenres();
   const all = mode === "pick" && choice === "all";

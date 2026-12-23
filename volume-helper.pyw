@@ -9,6 +9,7 @@ import ctypes
 import glob
 import json
 import os
+import re
 import secrets
 import select
 import shutil
@@ -21,7 +22,7 @@ import threading
 import time
 import urllib.request
 import winreg
-from collections import deque
+from collections import Counter, deque
 from ctypes import wintypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from multiprocessing.connection import Client
@@ -449,6 +450,8 @@ PHONE_JOBS = {"notifications": 5, "rotate": 11}  # scrcpy-র কাজের �
 # Camo অ্যাপ চোখের আড়ালে গেলে ক্যামেরা হারায়; আলাদা অদৃশ্য পর্দায় চালালে ফোনের আসল পর্দা খালি থাকে
 CAMO = ("audio=false", "new_display=1080x1920/420", "vd_system_decorations=false", "max_size=320", "max_fps=1")
 CAMO_APP = b"com.reincubate.camo"
+APPS_JAR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "phone-apps.jar")  # ফোনে চলে; কোড phone-apps.java-তে
+phone_known = set()  # ফোনে সত্যিই আছে এমন অ্যাপ; সাইট শুধু এগুলোই খুলতে পারে
 phone_lock = threading.Lock()
 phones = []  # চালু সংযোগগুলোর চাপ পাঠানোর দরজা, নতুনটা শেষে
 phone_sent = deque(maxlen=50)  # পিসি থেকে ফোনের clipboard-এ পাঠানো লেখা; ফোন এগুলো ফেরত পাঠায়
@@ -612,6 +615,28 @@ def phone_photo(data, kind):
         os.remove(temp)
 
 
+def launch_counts(listing):  # "dumpsys usagestats": দিন, সপ্তাহ, মাস, বছর একসাথে যোগ, তাই ইদানীংকার অ্যাপ এগিয়ে থাকে
+    counts = Counter()
+    for app, times in re.findall(r"package=(\S+) .*appLaunchCount=(\d+)", listing):
+        counts[app] += int(times)
+    return counts
+
+
+def phone_apps():
+    """ফোনের খোলার মতো অ্যাপ: id, name, icon (PNG, base64); বেশি ব্যবহারেরগুলো আগে। কোথাও সেভ হয় না।"""
+    serial = pick_phone(adb("devices"))
+    jar = f"/data/local/tmp/adda-{secrets.token_hex(4)}.jar"
+    try:
+        adb("-s", serial, "push", APPS_JAR, jar)
+        apps = json.loads(adb("-s", serial, "exec-out", f"CLASSPATH={jar} app_process / PhoneApps 2>/dev/null"))
+    finally:
+        adb("-s", serial, "shell", "rm", "-f", jar)
+    counts = launch_counts(adb("-s", serial, "shell", "dumpsys", "usagestats"))
+    phone_known.clear()
+    phone_known.update(app["id"] for app in apps)
+    return {"apps": sorted(apps, key=lambda app: (-counts[app["id"]], app["name"].casefold()))}
+
+
 def phone_stream(site, options, app=None):
     """ফোনের ভিডিও বা শব্দ টুকরো টুকরো দেয়; close() করলে ফোনের প্রোগ্রামও বন্ধ হয়।"""
     server = media = control = None
@@ -637,7 +662,7 @@ def phone_stream(site, options, app=None):
             finally:
                 adb("-s", serial, "forward", "--remove", f"tcp:{port}")
         if control and app:  # অ্যাপটা নতুন পর্দায় চালু করো; phones-এ রাখি না, না হলে মাউসের চাপ এখানে আসত
-            control.sendall(bytes([16, len(app)]) + app)
+            control.sendall(start_app(app))
         elif control:
             control.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             phones.append(control)
@@ -720,6 +745,10 @@ class Camo:
 camo = Camo()
 
 
+def start_app(app):
+    return bytes([16, len(app)]) + app
+
+
 def phone_message(kind, *args):
     """সাইটের একটা কাজ → scrcpy যে বাইট বোঝে। অচেনা কিছু হলে ValueError, KeyError, TypeError, AttributeError বা struct.error"""
     if kind == "key":
@@ -741,6 +770,10 @@ def phone_message(kind, *args):
         return struct.pack(">BqBI", 9, 0, 1, len(text)) + text  # বাংলা টাইপ করানো যায় না, তাই ফোনে কপি করে পেস্ট
     if kind in PHONE_JOBS:
         return bytes([PHONE_JOBS[kind]])
+    if kind == "app":
+        if args[0] not in phone_known:
+            raise ValueError("অচেনা অ্যাপ")
+        return start_app(args[0].encode())
     x, y, w, h, *turn = args
     if kind == "scroll":
         return struct.pack(">BiiHHhhI", 3, x, y, w, h, 0, int(max(-1, min(1, turn[0] / 16)) * 0x7FFF), 0)
@@ -778,15 +811,17 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, {self.path[1:]: value})
 
     def do_OPTIONS(self):
-        self.reply(204 if self.allowed("/rewrite", "/record", "/live", "/phone/shot", "/phone/photo", "/phone/camo", *PHONE_VIEWS) else 403)
+        self.reply(204 if self.allowed("/rewrite", "/record", "/live", "/phone/shot", "/phone/apps", "/phone/photo", "/phone/camo", *PHONE_VIEWS) else 403)
 
     def do_GET(self):
-        if not self.allowed("/record", "/phone/shot", "/phone/camo", *PHONE_VIEWS):
+        if not self.allowed("/record", "/phone/shot", "/phone/apps", "/phone/camo", *PHONE_VIEWS):
             return self.reply(403)
         if self.path == "/phone/camo":  # সাইট বারবার জিজ্ঞেস করে, তাই adb ডাকি না
             return self.reply(200, {"camo": camo.on})
         if self.path == "/phone/shot":
             return self.phone_job(phone_shot)
+        if self.path == "/phone/apps":
+            return self.phone_job(phone_apps)
         if self.path in PHONE_VIEWS:
             return self.phone_view()
         if self.path == "/record":

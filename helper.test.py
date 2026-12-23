@@ -98,6 +98,29 @@ except AttributeError:
 else:
     raise AssertionError("paste")
 
+# অ্যাপ খোলা: শুধু ফোনের তালিকায় থাকলে; বেশি ব্যবহারেরগুলো আগে, সমান হলে নামে
+def fake_adb(*args, binary=False):
+    said.append(args)
+    if "exec-out" in args:
+        return json.dumps([{"id": i, "name": n} for i, n in (("a.one", "Zed"), ("a.two", "beta"), ("a.three", "Alpha"))])
+    if "usagestats" in args:
+        return ('  package=a.one totalTimeUsed="1:00" appLaunchCount=2 \n  package=a.two totalTimeUsed="0" appLaunchCount=0 \n'
+                '  package=a.one lastTimeUsed="x y" appLaunchCount=3 \n')
+    return "List\nA\tdevice\n"
+
+
+said, real_adb, helper.adb = [], helper.adb, fake_adb
+assert [app["id"] for app in helper.phone_apps()["apps"]] == ["a.one", "a.three", "a.two"]
+assert any("rm" in args for args in said)  # ফোনে কিছু ফেলে রাখি না
+helper.adb = real_adb
+assert message("app", "a.two") == b"\x10\x05a.two"
+for wrong in ("com.other", "a.two;reboot", "?a", "", 5, None):
+    try:
+        message("app", wrong)
+    except ValueError:
+        continue
+    raise AssertionError(wrong)
+
 # ফোনের খবর পড়া: টুকরো হয়ে আসা বাংলা লেখা আর ack; আসল clipboard ছোঁয়া হয় না
 got = []
 helper.set_clipboard = got.append

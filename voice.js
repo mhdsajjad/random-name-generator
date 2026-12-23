@@ -247,8 +247,15 @@ setupChips("micLangChips", (value) => {
   if (value === "en-US") stopEar();
   if (on) rec.stop(); // onend নতুন ভাষায় আবার চালু করে
 });
-$("voiceCopy").addEventListener("click", () => navigator.clipboard.writeText(out.value).then(
-  () => showToast(tr("কপি হয়েছে", "Copied")), () => showToast(tr("কপি করা গেল না", "Could not copy"))));
+$("voiceCopy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(out.value);
+  } catch {
+    return showToast(tr("কপি করা গেল না", "Could not copy"));
+  }
+  showToast(tr("কপি হয়েছে", "Copied"));
+  document.dispatchEvent(new CustomEvent("picked", { detail: out.value })); // ফোনের পাশে থাকলে phone.js ফোনেও বসায়
+});
 $("voiceClear").addEventListener("click", () => {
   finalText = interim = enInterim = "";
   done = {};
@@ -660,20 +667,21 @@ function label() {
   drawFixes();
 }
 $("uiLangBtn").addEventListener("click", label);
-$("modeChips").addEventListener("click", () => {
-  if (mode !== "voice") return on && stopMic(); // অন্য ট্যাবে গেলে মাইক বন্ধ
+function enterVoice() { // ফোনের পাশে খুললে বা বন্ধ করলে phone.js-ও ডাকে
+  if (!writing()) return on && stopMic(); // অন্য ট্যাবে গেলে মাইক বন্ধ
   drawStyles(); // পেজের রং স্টাইলের রঙে
   loadWords().then(() => finalText && show(), () => {}); // না নামলেও ছোট তালিকায় চলে
   if (way !== "speak") enterTyping();
-});
+}
+$("modeChips").addEventListener("click", enterVoice);
 document.addEventListener("keydown", (e) => {
   if (way === "reply") return; // reply.js দেখে
   // Ctrl+Enter, বা পুরোনো টুলের মতো Ctrl+Alt+B
-  if (mode === "voice" && !e.target.closest("dialog") && (e.ctrlKey || e.metaKey) && (e.altKey ? e.code === "KeyB" : e.key === "Enter")) {
+  if (writing() && !e.target.closest("dialog, #phoneType") && (e.ctrlKey || e.metaKey) && (e.altKey ? e.code === "KeyB" : e.key === "Enter")) {
     e.preventDefault();
     return spell();
   }
-  if (mode !== "voice" || way === "type" || e.ctrlKey || e.altKey || e.metaKey || e.target.closest("button, input, textarea, dialog")) return;
+  if (!writing() || way === "type" || e.ctrlKey || e.altKey || e.metaKey || e.target.closest("button, input, textarea, dialog")) return;
   if (e.code === "Space") {
     e.preventDefault();
     micBtn.click();
@@ -687,4 +695,4 @@ setOwnWords(read("udict"));
 setWay(way);
 micFor();
 
-export { info, warn, shown, tidy, BANGLISH, BANGLA, HUMAN };
+export { enterVoice, info, warn, shown, tidy, BANGLISH, BANGLA, HUMAN };

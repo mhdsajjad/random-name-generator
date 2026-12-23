@@ -360,19 +360,24 @@ body:is([data-mode="pc"], [data-mode="record"], [data-mode="phone"]) { padding-b
 .dial input::-moz-range-track { background: none; }
 
 /* ===== ফোন: স্ক্রিনটা জানালার পুরো উচ্চতা নেয়, ট্যাবগুলো বামে সরে যায়, কন্ট্রোল ডানে ===== */
-.stage.phone { --tall: max(260px, var(--screen) - 256px); grid-column: 1 / -1; flex-flow: row wrap; align-items: center; justify-content: center; gap: 12px 28px; padding: 18px; }
+[data-mode="phone"] { --tall: max(260px, var(--screen) - 256px); }
+.stage.phone { grid-column: 1 / -1; flex-flow: row wrap; align-items: center; justify-content: center; gap: 12px 28px; padding: 18px; }
 #phoneNote { max-width: 26em; font-size: 1.15rem; font-weight: 500; text-align: center; text-wrap: balance; }
 #phoneNote:empty { display: none; }
-/* --ratio = ফোনের ছবির চওড়া ÷ উচ্চতা (phone.js বসায়) */
+/* --ratio = ফোনের ছবির চওড়া ÷ উচ্চতা (phone.js body-তে বসায়) */
 #phoneScreen { flex: 0 1 auto; min-width: 0; width: min(100%, var(--tall) * var(--ratio, 0.45)); border-radius: 22px; box-shadow: 0 0 0 1px var(--line), var(--shadow); cursor: pointer; touch-action: none; }
-#phoneScreen.typing { box-shadow: 0 0 0 2.5px var(--ink), var(--shadow); } /* কিবোর্ড এখন ফোনে লেখে */
+#phoneScreen.focused { box-shadow: 0 0 0 2.5px var(--ink), var(--shadow); } /* কিবোর্ড এখন ফোনে লেখে */
+#phoneScreen.dropping { outline: 3px dashed var(--ink); outline-offset: 4px; }
 #phoneType { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; resize: none; border: 0; }
 /* কন্ট্রোল প্যানেল: শান্ত রং, একটাই accent। গোল কোণ = বাইরের 20px - ফাঁক 4px = ভেতরের 16px */
 #phoneTools { display: grid; gap: 10px; flex: 0 0 auto; width: 280px; font-size: 0.9rem; line-height: 1.25; }
-#phoneViews, #phoneActions, #phoneKeys > div { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+#phoneViews, #phoneSides, #phoneActions, #phoneKeys > div { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 #phoneViews, .phone-card { padding: 4px; border-radius: 20px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); }
 #phoneViews { gap: 4px; }
-#phoneActions { gap: 8px; }
+#phoneSides, #phoneActions { gap: 8px; }
+#phoneSides button { gap: 8px; border-radius: 20px; font-weight: 600; background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); }
+#phoneSides button[aria-pressed="true"] { background: var(--btn); color: var(--btn-ink); }
+#phoneHint { padding: 0 6px; font-size: 0.8rem; line-height: 1.4; color: var(--muted); text-wrap: pretty; }
 #phoneTools button { min-height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 16px; transition: background-color 0.15s ease-out, color 0.15s ease-out, transform 0.15s ease-out; }
 #phoneTools button:not(:disabled):active { transform: scale(0.96); }
 #phoneTools svg { width: 20px; height: 20px; }
@@ -393,6 +398,7 @@ body:is([data-mode="pc"], [data-mode="record"], [data-mode="phone"]) { padding-b
 #phoneKeys span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (hover: hover) {
   #phoneViews .chip:not([aria-pressed="true"]):hover, .phone-card button:not(:disabled):hover { background: var(--tint); }
+  #phoneSides button:not([aria-pressed="true"]):hover { background: var(--tint); }
   #phoneActions button:not(:disabled):hover { background: color-mix(in oklab, var(--tint-2), var(--ink) 12%); }
 }
 @media (max-width: 639px) { #phoneTools { width: 100%; } }
@@ -401,7 +407,69 @@ body:is([data-mode="pc"], [data-mode="record"], [data-mode="phone"]) { padding-b
   [data-mode="phone"] .top { display: none; }
   [data-mode="phone"] .modes { flex-direction: column; justify-content: center; gap: clamp(2px, 1.4svh, 16px); margin: 0; }
   [data-mode="phone"] .mode i { width: clamp(38px, 6.4svh, 56px); height: auto; aspect-ratio: 1; margin-bottom: 2px; }
-  .stage.phone { --tall: calc(var(--screen) - 36px); flex-wrap: nowrap; min-height: calc(var(--screen) - 24px); padding: 6px 16px; }
+  [data-mode="phone"] { --tall: calc(var(--screen) - 36px); }
+  .stage.phone { flex-wrap: nowrap; min-height: calc(var(--screen) - 24px); padding: 6px 16px; }
+}
+@media (max-height: 760px) { #phoneHint { display: none; } }
+
+/* ফোনের পাশে আরেকটা "পর্দা": সব অ্যাপ বা লেখার অংশ। তখন কাচের কার্ডটা main নিজে, আর স্ক্রিন, পাশ, কন্ট্রোল তার তিন ঘর */
+#writer { display: contents; }
+#fromPhone { display: none; }
+[data-mode="phone"][data-side] main {
+  grid-template: "screen side" max(360px, var(--tall)) "tools tools" auto / auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 28px;
+  background: linear-gradient(150deg, var(--glass), var(--tint) 60%);
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
+}
+[data-side] .stage.phone { display: contents; }
+[data-side] :is(#phoneScreen, #phoneNote) { grid-area: screen; max-width: var(--wide, 44vw); width: calc(var(--tall) * var(--ratio, 0.45)); }
+[data-side] #phoneTools { grid-area: tools; }
+#phoneApps, [data-mode="phone"] #writer { grid-area: side; align-self: stretch; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; border-radius: 22px; background: var(--glass); box-shadow: 0 0 0 1px var(--line), var(--shadow); }
+[data-mode="phone"]:not([data-side="voice"]) #writer { display: none; }
+/* অ্যাপের পাশটা iPhone-এর হোম স্ক্রিনের মতো: ওয়ালপেপার, গোল-চৌকো আইকন, নিচে ডক */
+#phoneApps { padding: 12px 12px 10px; gap: 10px; overflow: hidden; color: #fff; background: radial-gradient(90% 60% at 85% 8%, oklch(0.8 0.13 var(--h)), transparent), radial-gradient(90% 70% at 5% 95%, oklch(0.6 0.13 calc(var(--h) + 45)), transparent), linear-gradient(160deg, oklch(0.62 0.12 calc(var(--h) + 20)), oklch(0.42 0.09 var(--h))); }
+#appSearch { flex-shrink: 0; min-height: 44px; padding: 8px 18px; border: 0; border-radius: 22px; font: inherit; color: inherit; background: rgb(0 0 0 / 0.22); }
+#appSearch::placeholder { color: rgb(255 255 255 / 0.85); opacity: 1; }
+#appSearch:focus-visible { outline: 2.5px solid #fff; outline-offset: -2.5px; }
+#appNote { text-align: center; }
+#appNote:empty, #appDock:empty { display: none; }
+#appGrid { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.5) transparent; align-content: start; display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 12px 4px; padding-top: 4px; }
+#appDock { flex-shrink: 0; display: grid; grid-template-columns: repeat(4, 1fr); padding: 10px 6px; border-radius: 28px; background: rgb(255 255 255 / 0.28); }
+#phoneApps [inert] { opacity: 0.5; }
+#phoneApps button { min-width: 0; border-radius: 16px; font-size: 0.75rem; line-height: 1.3; text-shadow: 0 1px 3px rgb(0 0 0 / 0.45); }
+#phoneApps button:focus-visible { outline: 2.5px solid #fff; outline-offset: -2.5px; }
+#phoneApps button :is(img, i) { width: 58px; height: 58px; margin: 0 auto 5px; border-radius: 14px; display: grid; place-items: center; background: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 0.18); transition: filter 0.15s ease-out; }
+@supports (corner-shape: squircle) { #phoneApps button :is(img, i) { border-radius: 28px; corner-shape: squircle; } }
+#phoneApps button i { font-style: normal; font-size: 1.5rem; font-weight: 600; color: #1c1c1e; text-shadow: none; }
+#phoneApps button span { display: block; padding: 0 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#appDock button span { display: none; }
+#appDock button :is(img, i) { margin-bottom: 0; }
+#phoneApps button:active :is(img, i) { filter: brightness(0.65); }
+@media (hover: hover) { #phoneApps button:hover :is(img, i) { filter: brightness(0.88); } }
+/* লেখার অংশ সরু জায়গায়: কথাবার্তার তালিকা লাগে না, ফোনেই দেখা যায় */
+[data-mode="phone"] #writer > * { flex-shrink: 0; min-height: 0; padding: 14px; border-radius: 0; background: none; box-shadow: none; }
+[data-mode="phone"] #voiceStage { flex-grow: 1; align-self: auto; max-height: none; }
+[data-mode="phone"] #writer :is(.disc, .lists) { display: none; }
+[data-mode="phone"] #voicePanel { padding-top: 0; }
+[data-mode="phone"] #wayChips .orb i { width: 40px; height: 40px; }
+[data-mode="phone"]:not([data-way="speak"]) #fromPhone { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin-top: 12px; padding: 6px 14px; border-radius: 20px; font-weight: 600; color: var(--ink); background: var(--tint-2); box-shadow: inset 0 0 0 1px var(--line); }
+[data-mode="phone"] #theirText { margin-top: 8px; font-size: 1.05rem; }
+@media (min-width: 640px) and (min-height: 561px) {
+  /* মাঝারি জানালা: পাশের পর্দার নিচে শুধু দরকারি বোতাম */
+  [data-mode="phone"][data-side] { --wide: max(200px, 100vw - 500px); max-width: none; }
+  [data-mode="phone"][data-side] main { grid-template: "screen side" minmax(0, 1fr) "screen tools" auto / auto minmax(0, 1fr); height: calc(var(--screen) - 24px); padding: 6px 14px; }
+  [data-side] #phoneTools { width: 100%; }
+}
+@media (min-width: 640px) and (max-width: 1179px) and (min-height: 561px) {
+  [data-side] :is(#phoneViews, #phoneHint, .phone-card:not(#phoneKeys), #phoneKeys > div:first-child) { display: none; }
+  #phoneKeys > div:last-child:is([data-side] *) { margin: 0; padding: 0; border: 0; }
+  [data-side] #phoneActions button { min-height: 52px; padding: 5px 2px; }
+}
+@media (min-width: 1180px) and (min-height: 561px) {
+  [data-mode="phone"][data-side] main { grid-template: "screen side tools" minmax(0, 1fr) / auto minmax(0, 1fr) 280px; gap: 18px; }
 }
 
 
