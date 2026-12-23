@@ -1,16 +1,17 @@
 // ===== রিপ্লাই: ওর মেসেজ পেস্ট করলে Claude কয়েকটা জবাব লেখে =====
 // কথাবার্তা শুধু এই পেজের মেমোরিতে (rounds), কোথাও সেভ হয় না। লেখে পিসির Claude (volume-helper.pyw-এর /rewrite)।
 // নির্দেশ আর হিসাব reply-core.js-এ; ভাষা বাছাই আর খবরের লাইন voice.js-এর।
-import { info, warn, shown, tidy, claudeError, BANGLISH, BANGLA, HUMAN } from "./voice.js";
+import { info, warn, shown, tidy, claudeError, BANGLISH, BANGLA, HUMAN, TWEAKS, tweakRow } from "./voice.js";
 import { KINDS, system, roundFor, question, parseReplies } from "./reply-core.js";
 
 const theirs = $("theirText"), linesEl = $("replyLines"), logEl = $("replyLog"), kindsEl = $("replyKinds");
 const LANGUAGE = { banglish: BANGLISH, bangla: BANGLA, english: "Correct, natural, simple everyday English. Never Bangla." };
 
 let rounds = [], lines = [], kind = "normal";
-let busy = false, next = false; // next = ভাবার মাঝে নতুন মেসেজ বা ধরন এসেছে
+let busy = false, next = false, tweak = ""; // tweak = "সাদামাটা/ছোট" ইত্যাদি // next = ভাবার মাঝে নতুন মেসেজ বা ধরন এসেছে
 
-async function ask(pasted) {
+async function ask(pasted, how = "") {
+  tweak = how;
   const text = theirs.value.trim();
   if (!text) {
     warn("আগে ওর মেসেজ পেস্ট করুন", "Paste their message first");
@@ -24,7 +25,7 @@ async function ask(pasted) {
   $("voiceStage").classList.add("thinking");
   info("Claude রিপ্লাই লিখছে…", "Claude is writing replies…");
   try {
-    const answer = await callHelper("rewrite", JSON.stringify({ system: system(kind, LANGUAGE[form], HUMAN), text: question(rounds) }));
+    const answer = await callHelper("rewrite", JSON.stringify({ system: system(kind, LANGUAGE[form], HUMAN) + (tweak ? "\n" + TWEAKS[tweak].rule : ""), text: question(rounds) }));
     const fresh = parseReplies(answer).map((line) => (form === "banglish" ? tidy(line) : line));
     if (rounds.at(-1) === round && !next) { // এর মধ্যে নতুন মেসেজ বা নতুন মানুষ এলে এটা আর লাগে না
       lines = fresh;
@@ -69,6 +70,7 @@ function draw() {
     li.append(btn);
     return li;
   }));
+  lines.length ? tweakRow($("replyTweaks"), (key) => ask(false, key)) : $("replyTweaks").replaceChildren();
   const said = rounds.flatMap((r) => [["other", r.them], ["me", r.me]]).filter(([, text]) => text);
   logEl.replaceChildren(...said.map(([who, text]) => {
     const li = document.createElement("li"), name = document.createElement("b");

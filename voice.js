@@ -458,6 +458,9 @@ HOW REAL PEOPLE DO IT:
 - One funny thing only, at most 8 words added, then stop. Never explain it or announce it.
 - Simple spoken Bangla, lower case, no exclamation marks. Slightly unfinished is fine.
 - Banned because they sound like AI: calling someone VIP, celebrity, minister, hero or 'official' anything; Oscar, Nobel, NASA, breaking news, court case, museum, Netflix; 'X hoye gecho naki'; puns, rhymes, similes, wordplay labels, lists of three; 'seriously', 'level-er', 'golpo shunte chai'.
+- Funny is something slightly off but harmless, taken from their exact words. A line that would fit under any message is not funny.
+- Real texts are uneven: a fragment, a dropped word, 'haha' or 'ar ki' are fine. No neat two-part sentence with a clever ending every time.
+- Read it as the receiver: if it sounds written, rehearsed or eager to impress, rewrite it plainer.
 - If nothing is truly funny here, a plain text is better than a forced joke.
 Tone samples from other topics, never reuse their words: 'ranna korsi. khawa jabe kina seta alada bishoy' / 'gym e bhorti hoisi. ekhon porjonto card ta khub fit' / 'she bolse 5 minute. ami goto kal theke ready'
 `;
@@ -465,8 +468,8 @@ const STYLES={
 own:"The speaker's own words, verbatim. Keep every word including repeats and laughter, the word order and every sentence. Openers like 'accha shono', 'kire', 'bhai' stay too. Only fix spelling and misheard words, and add commas, full stops and question marks. Add nothing.",
 normal:"A clear, natural, casual text. Keep the speaker's vocabulary and message, but smooth clumsy or rambling phrasing into short sentences. Add no new sentence."+FACTS,
 funny:"Funny the way a quick-witted friend is in a chat, not a joke writer. Keep the full message. Get the laugh by HOW it is said: reword one part, or add one short line, so that it is a dry, straight-faced observation about something in this exact situation."+HUMAN+FACTS,
-tease:"Teasing the reader, like someone who knows them well. Keep the full message and most of the speaker's words. Poke lightly at one thing the reader did or said in this message, in at most one short line. Affectionate, never insulting, sexual or mean. If the message gives nothing to tease about, leave it plain."+HUMAN+FACTS,
-charisma:"Charismatic: confident, warm and relaxed, says less than it could. Keep the full message and most of the speaker's words, tighten the phrasing, and add one short line, two at most, that shows real interest in the reader or quiet confidence. Never cheesy, needy, boastful, formal or like a dialogue from a film."+HUMAN+FACTS,
+tease:"Teasing the reader, like someone who knows them well. Keep the full message and most of the speaker's words. Poke lightly at one thing the reader did or said in this message, in at most one short line. It must be obvious it is play (a light 'haha' or 'jai hok' is enough). Never about looks, body, money, family or anything they could be insecure about. Affectionate, never insulting, sexual or mean. If the message gives nothing to tease about, leave it plain."+HUMAN+FACTS,
+charisma:"Charismatic: confident, warm and relaxed, says less than it could. Keep the full message and most of the speaker's words, tighten the phrasing, and add one short line at most: usually an easy, specific question about them or something they said, or a calm statement that asks for nothing. No compliments about looks, no lines that could be a pick-up line. Never cheesy, needy, boastful, formal or like a dialogue from a film."+HUMAN+FACTS,
 sad:"Quietly sad: low energy, honest, a little hurt or tired, the way someone types when their mood is off. Keep the full message and most of the speaker's words. Short plain sentences; a pause (...) once at most. No poetry, no drama, no self-pity, no begging, never a hint of self-harm."+FACTS};
 
 // ---------- স্টাইলের গোল বোতাম ----------
@@ -525,12 +528,31 @@ export function claudeError(e) {
     ? warn("পিসির সাথে জোড়া লাগেনি, তাই Claude কাজটা করতে পারেনি। পিসিটা চালু আছে তো? Chrome অনুমতি চাইলে Allow দিন (volume-helper.pyw)।", "Not connected to this PC, so Claude could not do it. If Chrome asks for permission, press Allow. Also check that volume-helper.pyw is running.")
     : warn("Claude সাড়া দেয়নি, তাই কাজটা হয়নি। Claude অ্যাপে লগইন আছে কি না দেখুন।", "Claude did not answer. Try again, and check that the Claude app is signed in.");
 }
+// ---------- পছন্দ না হলে কী করব (রিপ্লাইতেও এগুলো) ----------
+const TWEAKS = {
+  again: { bn: "🔄 নতুন করে", en: "🔄 New ones", rule: "" },
+  plain: { bn: "সাদামাটা", en: "Plainer", rule: "Make them plainer and closer to how the speaker actually talks: change as little as possible, no clever lines." },
+  bold: { bn: "আরও মজা", en: "Bolder", rule: "Be braver and more playful than before, with a more unexpected angle, still natural and kind." },
+  short: { bn: "ছোট", en: "Shorter", rule: "Make each one much shorter, under 8 words where possible." },
+};
+function tweakRow(box, run) {
+  box.replaceChildren(...Object.entries(TWEAKS).map(([key, t]) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chip";
+    btn.textContent = t[uiLang];
+    btn.onclick = () => run(key);
+    return btn;
+  }));
+}
+
 // ---------- স্টাইলের ৩টা অপশন: নিজের লেখা ওপরে যেমন আছে তেমনই থাকে ----------
 let options = [], optionsFor = ""; // optionsFor = কোন লেখার অপশন; লেখা বদলালে মুছে যায়
 const optionsKey = () => shown() + "|" + finalText.trim();
 function clearOptions() {
   options = [];
   $("options").replaceChildren();
+  $("tweaks").replaceChildren();
 }
 function drawOptions() {
   $("options").replaceChildren(...options.map((line, i) => {
@@ -553,8 +575,9 @@ function drawOptions() {
     li.append(btn);
     return li;
   }));
+  tweakRow($("tweaks"), offer);
 }
-async function offer() {
+async function offer(tweak) {
   const text = finalText.trim(), f = shown(), key = optionsKey();
   if (busy || !canClaude) return;
   if (!text) return warn("আগে কিছু বলুন বা লিখুন", "Say or type something first");
@@ -563,7 +586,7 @@ async function offer() {
   info("Claude ৩টা অপশন লিখছে…", "Claude is writing 3 options…");
   try {
     const answer = await callHelper("rewrite", JSON.stringify({
-      system: system(f, styleRule()) + "\nWrite 3 versions that each take a clearly different angle, not only different words. Separate them with a line containing only ===. No numbers, no labels, nothing else.",
+      system: system(f, styleRule()) + "\nWrite 3 versions that each take a clearly different angle, not only different words. Separate them with a line containing only ===. No numbers, no labels, nothing else." + (tweak ? "\n" + TWEAKS[tweak].rule : ""),
       text: `<transcript>${text}</transcript>` + (old ? `\n<rejected>${old}</rejected>\nThe speaker did not like these. Write 3 new ones.` : ""),
     }));
     if (optionsKey() === key) {
@@ -753,4 +776,4 @@ setOwnWords(read("udict"));
 setWay(way);
 micFor();
 
-export { enterVoice, info, warn, shown, tidy, BANGLISH, BANGLA, HUMAN };
+export { enterVoice, info, warn, shown, tidy, BANGLISH, BANGLA, HUMAN, TWEAKS, tweakRow };
