@@ -8,10 +8,11 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const HELPER = "http://127.0.0.1:5599/live";
 // ভাসমান জানালায় গেলে $() এগুলো আর পায় না, তাই আগেই ধরে রাখি
 const box = $("liveBox"), home = $("liveHome"), linesEl = $("liveLines"), heardEl = $("liveHeard");
-const startBtn = $("liveStart"), floatBtn = $("liveFloat"), statusEl = $("liveStatus"), knownEl = $("liveKnown"), logEl = $("liveLog");
+const startBtn = $("liveStart"), talkBtn = $("liveTalk"), newBtn = $("liveNew"), floatBtn = $("liveFloat"), statusEl = $("liveStatus"), knownEl = $("liveKnown"), logEl = $("liveLog");
 
 let model = localStorage.getItem("liveModel") === "haiku" ? "haiku" : "sonnet"; // haiku-র লাইন বেমানান লাগে, তাই sonnet আগে
-let on = false, streams = [], ears = [], float = null;
+// ready = জানালা বাছা আছে; on = এখন শুনছি। বিরতিতে শুধু ready, তখন Google বা Claude-এ কিছুই যায় না
+let ready = false, on = false, streams = [], ears = [], float = null;
 let chat, turns, known, used, lines; // এই মানুষটার সাথে যা হলো
 let heardAt, final, speaker, askedAt = 0, answered, askedMe; // কখন ডাকব তার হিসাব
 let asking = false, timer = null, message = ["", ""], problem = false;
@@ -24,6 +25,8 @@ function info(bn, en, bad = false) {
 }
 
 // ---------- নতুন মানুষ ----------
+// Claude-এর আগে শুরুর কথা লাগে, সেটা talk.js-এই আছে
+const openers = () => [...TALK.opener.mix].sort(() => Math.random() - 0.5).slice(0, 3);
 function reset(cut = true) {
   chat = crypto.randomUUID(); // নতুন নম্বর দেখলে helper নতুন Claude দেয়, আগের জনের কথা মনে থাকে না
   turns = [];
@@ -31,8 +34,7 @@ function reset(cut = true) {
   used = [];
   heardAt = answered = 0;
   askedMe = false;
-  // Claude-এর আগে শুরুর কথা লাগে, সেটা talk.js-এই আছে
-  lines = [...TALK.opener.mix].sort(() => Math.random() - 0.5).slice(0, 3);
+  lines = openers();
   for (const ear of ears) {
     ear.turn = null;
     if (cut) ear.rec.abort(); // আগের জনের আধা কথা ফেলে দিই; onend আবার চালু করে
@@ -43,6 +45,7 @@ function reset(cut = true) {
 // ---------- কান ----------
 function listen(who, lang, track) {
   const rec = new SR(), ear = { who, lang, rec, at: Date.now(), turn: null };
+  const mine = () => on && ears.includes(ear); // বিরতির আগের কান যেন আবার জেগে না ওঠে
   let born = 0;
   rec.lang = lang === "bn" ? "bn-BD" : "en-US";
   rec.continuous = rec.interimResults = true;
@@ -68,11 +71,11 @@ function listen(who, lang, track) {
       : ["ইন্টারনেট দুর্বল, আবার চেষ্টা করছি", "Weak internet, trying again"]), true);
   };
   rec.onend = () => {
-    if (ear.turn?.now[lang]) hear(ear, [ear.turn.now[lang]], ""); // মাঝপথে থামলে শেষ কথাটুকু রাখি
-    if (on && !ear.dead && track.readyState === "live") setTimeout(run, Date.now() - born > 1500 ? 0 : 1000);
+    if (mine() && ear.turn?.now[lang]) hear(ear, [ear.turn.now[lang]], ""); // মাঝপথে থামলে শেষ কথাটুকু রাখি
+    if (mine() && !ear.dead && track.readyState === "live") setTimeout(run, Date.now() - born > 1500 ? 0 : 1000);
   };
   function run() {
-    if (!on) return;
+    if (!mine()) return;
     born = ear.at = Date.now();
     ear.turn = null;
     try { rec.start(track); } catch (e) { console.warn("কান চালু হয়নি", who, lang, e); }
@@ -181,7 +184,7 @@ function drawLines() {
 }
 function drawTalk() {
   const talk = realTalk(turns), theirs = talk.findLast((t) => t.who === "other");
-  heardEl.textContent = theirs ? shownText(theirs) : tr("ওর কথা এখানে আসবে", "Their words appear here");
+  heardEl.textContent = !on ? tr("কাউকে ভালো লাগলে চাপুন", "Press when you like someone") : theirs ? shownText(theirs) : tr("ওর কথা এখানে আসবে", "Their words appear here");
   knownEl.textContent = known || tr("এখনো কিছু জানা যায়নি", "Nothing known yet");
   logEl.replaceChildren(...talk.slice(-30).map((t) => {
     const li = document.createElement("li"), name = document.createElement("b");
@@ -194,11 +197,14 @@ function drawTalk() {
 }
 function draw() {
   document.body.toggleAttribute("data-live", on);
-  startBtn.ariaPressed = on;
-  startBtn.querySelector("span").textContent = on ? tr("থামান", "Stop") : tr("শুরু করুন", "Start");
-  $("liveSteps").hidden = on;
-  home.hidden = !on;
-  floatBtn.disabled = !on || !window.documentPictureInPicture;
+  startBtn.ariaPressed = ready;
+  startBtn.querySelector("span").textContent = ready ? tr("সব বন্ধ", "Turn off") : tr("শুরু করুন", "Start");
+  talkBtn.textContent = on ? tr("বিরতি", "Pause") : tr("কথা শুরু", "Start talking");
+  talkBtn.classList.toggle("go", !on);
+  newBtn.hidden = !on;
+  $("liveSteps").hidden = ready;
+  home.hidden = !ready;
+  floatBtn.disabled = !ready || !window.documentPictureInPicture;
   statusEl.textContent = tr(...message);
   drawLines();
   drawTalk();
@@ -228,21 +234,15 @@ async function start() {
       stop();
       return info("ওর শব্দ আসেনি। আবার শুরু করে OmeTV-র জানালা বাছুন, আর নিচের “Also share app audio” চালু করুন।", "No sound from them. Start again, pick the OmeTV window and turn on “Also share app audio”.", true);
     }
-    theirs.onended = () => on && (stop(), info("শেয়ার বন্ধ হয়েছে", "Sharing stopped", true));
+    theirs.onended = () => ready && (stop(), info("শেয়ার বন্ধ হয়েছে", "Sharing stopped", true));
     // voice.js-এর মতো আওয়াজ বাড়াই না: তাতে স্পিকার থেকে আসা ওর হালকা গলাও জোরে শোনাত
     // "all": Brave-এর মতো অন্য অ্যাপ থেকে স্পিকারে আসা শব্দও মাইক থেকে বাদ যায়
     const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: "all", noiseSuppression: true, autoGainControl: true, voiceIsolation: true } })
       .catch((e) => console.warn("মাইক পাইনি", e));
     if (theirs.readyState !== "live") return stop();
     if (mic) streams.push(mic);
-    on = true;
-    reset();
-    listening();
-    for (const lang of ["bn", "en"]) {
-      listen("other", lang, theirs);
-      if (mic) listen("me", lang, mic.getAudioTracks()[0]);
-    }
-    warm();
+    ready = true;
+    pause();
   } catch (e) {
     stop();
     if (e.name === "NotAllowedError") info("জানালা বাছা হয়নি", "Nothing was picked");
@@ -251,16 +251,43 @@ async function start() {
     startBtn.disabled = false;
   }
 }
+// ---------- কথা শুরু আর বিরতি: জানালা বাছা থাকে, তাই আবার চালু হতে সময় লাগে না ----------
+function talk() {
+  const [theirs, mine] = streams.map((s) => s.getAudioTracks()[0]);
+  on = true;
+  if (mine) mine.enabled = true;
+  reset();
+  listening();
+  for (const lang of ["bn", "en"]) {
+    listen("other", lang, theirs);
+    if (mine) listen("me", lang, mine);
+  }
+  warm();
+}
+function hush() {
+  on = false;
+  timer?.cancel();
+  const old = ears;
+  ears = [];
+  old.forEach((ear) => ear.rec.abort());
+}
+function pause() { // Claude চালু থাকে কিন্তু কিছু খরচ করে না; ৫ মিনিট না লাগলে helper নিজেই বন্ধ করে
+  hush();
+  const mic = streams[1]?.getAudioTracks()[0];
+  if (mic) mic.enabled = false;
+  lines = openers();
+  info("বিরতি: কিছু শুনছি না, টোকেনও যাচ্ছে না", "Paused: not listening, no tokens used");
+  draw();
+}
+
 // প্রথম উত্তর ধীর, তাই আগেই Claude চালু করে রাখি; পিসির সাহায্যকারী না চললে এখানেই ধরা পড়ে
 const warm = () => post({ chat, model, system: SYSTEM, text: "" }).then((res) => { if (!res.ok) throw new Error(res.status); })
   .catch(() => on && info("পিসির সাহায্যকারী পাওয়া যায়নি বা পুরোনো। volume-helper.pyw বন্ধ করে আবার চালান।", "The PC helper is off or old. Restart volume-helper.pyw.", true));
 
 function stop() {
-  const was = on;
-  on = false;
-  timer?.cancel();
-  ears.forEach((ear) => ear.rec.abort());
-  ears = [];
+  const was = ready;
+  ready = false;
+  hush();
   streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
   streams = [];
   float?.close();
@@ -271,7 +298,7 @@ function stop() {
 
 // ---------- ভাসমান জানালা: সব উইন্ডোর ওপরে থাকে, ক্যামেরার কাছে রাখা যায় ----------
 async function openFloat() {
-  if (!on || !window.documentPictureInPicture) return;
+  if (!ready || !window.documentPictureInPicture) return;
   if (float) return float.close();
   const win = await documentPictureInPicture.requestWindow({ width: 480, height: 380 });
   const doc = win.document;
@@ -291,8 +318,9 @@ async function openFloat() {
   if (said() > answered) schedule();
 }
 
-startBtn.addEventListener("click", () => (on ? stop() : start()));
-$("liveNew").addEventListener("click", () => on && reset());
+startBtn.addEventListener("click", () => (ready ? stop() : start()));
+talkBtn.addEventListener("click", () => ready && (on ? pause() : talk()));
+newBtn.addEventListener("click", () => on && reset());
 floatBtn.addEventListener("click", () => openFloat().catch((e) => info("জানালা খোলেনি: " + e.message, "Could not open: " + e.message, true)));
 // অন্য ট্যাবে গেলে Chrome নিজেই জানালাটা খুলতে পারে (অনুমতি দিলে)
 try { navigator.mediaSession.setActionHandler("enterpictureinpicture", () => openFloat().catch(() => {})); } catch { /* পুরোনো Chrome */ }
@@ -303,6 +331,6 @@ setupChips("liveModel", (value) => {
   if (on) warm();
 });
 $("uiLangBtn").addEventListener("click", draw);
-addEventListener("pagehide", () => on && navigator.sendBeacon(HELPER, JSON.stringify({ stop: true })));
+addEventListener("pagehide", () => ready && navigator.sendBeacon(HELPER, JSON.stringify({ stop: true })));
 info("বন্ধ আছে", "Off");
 reset();
