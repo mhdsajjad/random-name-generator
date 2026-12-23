@@ -429,26 +429,33 @@ body:is([data-mode="pc"], [data-mode="record"], [data-mode="phone"]) { padding-b
 [data-side] #phoneTools { grid-area: tools; }
 #phoneApps, [data-mode="phone"] #writer { grid-area: side; align-self: stretch; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; border-radius: 22px; background: var(--glass); box-shadow: 0 0 0 1px var(--line), var(--shadow); }
 [data-mode="phone"]:not([data-side="voice"]) #writer { display: none; }
-/* অ্যাপের পাশটা iPhone-এর হোম স্ক্রিনের মতো: ওয়ালপেপার, গোল-চৌকো আইকন, নিচে ডক */
-#phoneApps { padding: 12px 12px 10px; gap: 10px; overflow: hidden; color: #fff; background: radial-gradient(90% 60% at 85% 8%, oklch(0.8 0.13 var(--h)), transparent), radial-gradient(90% 70% at 5% 95%, oklch(0.6 0.13 calc(var(--h) + 45)), transparent), linear-gradient(160deg, oklch(0.62 0.12 calc(var(--h) + 20)), oklch(0.42 0.09 var(--h))); }
-#appSearch { flex-shrink: 0; min-height: 44px; padding: 8px 18px; border: 0; border-radius: 22px; font: inherit; color: inherit; background: rgb(0 0 0 / 0.22); }
-#appSearch::placeholder { color: rgb(255 255 255 / 0.85); opacity: 1; }
-#appSearch:focus-visible { outline: 2.5px solid #fff; outline-offset: -2.5px; }
-#appNote { text-align: center; }
+/* অ্যাপের পাশটা নতুন iOS-এর (Liquid Glass) মতো: আইকনের ধারে আলো, আর কাচের ডক-সার্চ যার পেছন দিয়ে অ্যাপ চলে যায় */
+#phoneApps { --icon: clamp(46px, 15cqi, 66px); container-type: inline-size; position: relative; justify-content: flex-end; align-items: center; gap: 10px; padding: 12px; overflow: hidden; color: #fff; background: radial-gradient(70% 38% at 88% 4%, oklch(0.84 0.14 calc(var(--h) + 50)), transparent), radial-gradient(75% 45% at 0 38%, oklch(0.62 0.17 calc(var(--h) + 95)), transparent), radial-gradient(90% 45% at 100% 72%, oklch(0.66 0.14 calc(var(--h) + 25)), transparent), radial-gradient(80% 40% at 15% 105%, oklch(0.7 0.15 calc(var(--h) + 70)), transparent), oklch(0.32 0.09 calc(var(--h) + 85)); }
+#appGrid { position: absolute; inset: 0; overflow-y: auto; scrollbar-width: none; align-content: start; display: grid; grid-template-columns: repeat(auto-fill, minmax(max(64px, 21cqi), 1fr)); gap: 16px 2px; padding: 20px 12px calc(var(--icon) + 118px); mask-image: linear-gradient(transparent, #000 20px, #000 calc(100% - 95px), transparent calc(100% - 22px)); }
+#appNote { position: relative; margin: auto; text-align: center; }
 #appNote:empty, #appDock:empty { display: none; }
-#appGrid { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.5) transparent; align-content: start; display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 12px 4px; padding-top: 4px; }
-#appDock { flex-shrink: 0; display: grid; grid-template-columns: repeat(4, 1fr); padding: 10px 6px; border-radius: 28px; background: rgb(255 255 255 / 0.28); }
+#appFind, #appDock { position: relative; flex-shrink: 0; background: linear-gradient(rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.07)); backdrop-filter: blur(11px) saturate(1.8) brightness(1.06); box-shadow: inset 1.5px 1.5px 1px -1px #fff, inset -1.5px -1.5px 1px -1px rgb(255 255 255 / 0.85), inset 0 0 16px rgb(255 255 255 / 0.16), 0 0 0 0.5px rgb(0 0 0 / 0.28), 0 10px 28px rgb(0 0 0 / 0.28); }
+#appFind { display: flex; align-items: center; gap: 7px; width: 168px; min-height: 44px; padding: 0 14px; border-radius: 22px; cursor: text; transition: width 0.45s var(--ease); }
+#appFind:has(input:not(:placeholder-shown)) { width: 100%; }
+#appFind:focus-within { outline: 2px solid rgb(255 255 255 / 0.85); }
+#appFind svg { flex-shrink: 0; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+#appSearch { flex: 1; min-width: 0; height: 44px; padding: 0; border: 0; outline: 0; font: inherit; font-weight: 600; color: inherit; background: none; appearance: none; text-shadow: 0 1px 2px rgb(0 0 0 / 0.3); }
+#appSearch::placeholder { color: inherit; opacity: 1; }
+#appSearch::-webkit-search-cancel-button { filter: brightness(0) invert(1); cursor: pointer; }
+#appDock { width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); padding: 13px 8px; border-radius: 36px; }
 #phoneApps [inert] { opacity: 0.5; }
-#phoneApps button { min-width: 0; border-radius: 16px; font-size: 0.75rem; line-height: 1.3; text-shadow: 0 1px 3px rgb(0 0 0 / 0.45); }
-#phoneApps button:focus-visible { outline: 2.5px solid #fff; outline-offset: -2.5px; }
-#phoneApps button :is(img, i) { width: 58px; height: 58px; margin: 0 auto 5px; border-radius: 14px; display: grid; place-items: center; background: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 0.18); transition: filter 0.15s ease-out; }
-@supports (corner-shape: squircle) { #phoneApps button :is(img, i) { border-radius: 28px; corner-shape: squircle; } }
-#phoneApps button i { font-style: normal; font-size: 1.5rem; font-weight: 600; color: #1c1c1e; text-shadow: none; }
+#phoneApps button { min-width: 0; border-radius: 20px; font-size: 0.75rem; font-weight: 500; line-height: 1.3; text-shadow: 0 1px 3px rgb(0 0 0 / 0.5); }
+#phoneApps button:focus-visible { outline: 2.5px solid #fff; }
+#phoneApps button i { position: relative; width: var(--icon); height: var(--icon); margin: 0 auto 6px; border-radius: 27%; display: grid; place-items: center; font-style: normal; font-size: 1.6rem; font-weight: 600; color: #1c1c1e; text-shadow: none; background: linear-gradient(#fff, #e4e6ee); box-shadow: 0 3px 9px rgb(0 0 0 / 0.24); transition: transform 0.35s var(--ease), filter 0.15s; }
+#phoneApps button img { width: 100%; height: 100%; border-radius: inherit; }
+#phoneApps button i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(255 255 255 / 0.2), transparent 45%); box-shadow: inset 1px 1.5px 1px -0.5px rgb(255 255 255 / 0.95), inset -1px -1.5px 1px -0.5px rgb(255 255 255 / 0.6), inset 0 0 0 0.5px rgb(0 0 0 / 0.16); }
+#phoneApps button i::after { border-radius: inherit; }
+@supports (corner-shape: squircle) { #phoneApps button :is(i, img), #phoneApps button i::after { corner-shape: superellipse(1.6); border-radius: 40%; } }
 #phoneApps button span { display: block; padding: 0 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #appDock button span { display: none; }
-#appDock button :is(img, i) { margin-bottom: 0; }
-#phoneApps button:active :is(img, i) { filter: brightness(0.65); }
-@media (hover: hover) { #phoneApps button:hover :is(img, i) { filter: brightness(0.88); } }
+#appDock button i { margin-bottom: 0; }
+#phoneApps button:active i { transform: scale(0.9); filter: brightness(0.75); }
+@media (hover: hover) { #phoneApps button:hover i { transform: scale(1.06); } }
 /* লেখার অংশ সরু জায়গায়: কথাবার্তার তালিকা লাগে না, ফোনেই দেখা যায় */
 [data-mode="phone"] #writer > * { flex-shrink: 0; min-height: 0; padding: 14px; border-radius: 0; background: none; box-shadow: none; }
 [data-mode="phone"] #voiceStage { flex-grow: 1; align-self: auto; max-height: none; }

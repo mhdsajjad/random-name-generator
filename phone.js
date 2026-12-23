@@ -1,6 +1,6 @@
 // ===== ফোন: তার দিয়ে লাগানো ফোনের স্ক্রিন এখানেই দেখা আর চালানো =====
 // ফোনের সাথে কথা বলে volume-helper.pyw (scrcpy দিয়ে); এই ফাইল ছবি দেখায় আর মাউসের কাজ পাঠায়।
-import { readFrames, join, codecOf } from "./phone-core.js";
+import { readFrames, join, codecOf, findApps } from "./phone-core.js";
 import { enterVoice } from "./voice.js";
 import { appleIcon } from "./app-icons.js";
 
@@ -279,20 +279,21 @@ function drawApps() {
   $("appNote").textContent = apps.length ? "" : tr("ফোন থেকে অ্যাপ আনছি…", "Getting the apps from the phone…");
   appButtons = apps.map(({ id, name, icon: own }) => {
     const icon = appleIcon(id) ?? (own && "data:image/png;base64," + own);
-    const btn = document.createElement("button"), pic = document.createElement(icon ? "img" : "i"), text = document.createElement("span");
+    const btn = document.createElement("button"), tile = document.createElement("i"), text = document.createElement("span");
     btn.type = "button";
     btn.title = text.textContent = name;
-    if (icon) [pic.src, pic.alt] = [icon, ""];
-    else pic.textContent = [...name][0]; // আইকন না এলে নামের প্রথম অক্ষর
-    btn.append(pic, text);
+    if (icon) tile.append(Object.assign(new Image(), { src: icon, alt: "" }));
+    else tile.textContent = [...name][0]; // আইকন না এলে নামের প্রথম অক্ষর
+    btn.append(tile, text);
     btn.onclick = () => openApp(id);
     return btn;
   });
   filterApps();
 }
 function filterApps() {
-  const want = $("appSearch").value.trim().toLowerCase();
-  const shown = appButtons.filter((btn) => btn.title.toLowerCase().includes(want));
+  const want = $("appSearch").value.trim();
+  const shown = findApps(appButtons, want);
+  if (apps.length) $("appNote").textContent = shown.length ? "" : tr("এই নামে অ্যাপ নেই", "No app with this name");
   $("appDock").replaceChildren(...(want ? [] : shown.splice(0, 4))); // iPhone-এর মতো নিচে সবচেয়ে বেশি চলা চারটা
   $("appGrid").replaceChildren(...shown);
 }

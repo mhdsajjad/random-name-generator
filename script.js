@@ -483,7 +483,7 @@ clearFavBtn.addEventListener("click", () => {
 
 // মাউসে চাপার পর বাটন থেকে focus সরাই, যাতে এরপর Space চাপলে নতুন নামই আসে
 document.addEventListener("click", (e) => {
-  if (e.detail && !document.activeElement.matches("textarea, #bookName")) document.activeElement.blur();
+  if (e.detail && !document.activeElement.matches("textarea, input:not([type=range], [type=checkbox])")) document.activeElement.blur();
 });
 
 // Space চাপলে নতুন নাম (Tab দিয়ে কোনো বাটনে থাকলে Space ওই বাটনই চাপবে)
