@@ -59,6 +59,7 @@ function show() {
   bangla.value = all;
   bangla.scrollTop = bangla.scrollHeight;
   setOut(toOutput(all));
+  if (options.length && optionsKey() !== optionsFor) clearOptions();
 }
 
 // ---------- মাইক: আস্তে আর জোরে কথার আওয়াজ কাছাকাছি করা ----------
@@ -275,6 +276,7 @@ bangla.addEventListener("input", () => {
 let quiet = false; // লেখাটা আমরা বদলাচ্ছি, মানুষ না
 out.addEventListener("input", () => { // হাতে ঠিক করলে সেটাই থাকে
   if (quiet) return;
+  clearOptions();
   if (way === "type") { // নিজে লেখা কথা: পরে "বলে"-তে গেলে এর পরেই নতুন কথা বসে, Claude-ও এটা পায়
     finalText = out.value && out.value + " ";
     interim = "";
@@ -344,6 +346,7 @@ function replaceOut(start, end, text) {
 }
 async function spell() {
   if (way !== "type") setWay("type");
+  if (canClaude && style !== "own") return offer(); // স্টাইল বাছা থাকলে Ctrl+Enter = ৩টা অপশন
   if (!out.value.trim()) {
     info("আগে কিছু লিখুন", "Type something first");
     return out.focus();
@@ -441,8 +444,7 @@ Example: <transcript>yesterday i am go to market but shop was close</transcript>
 Output: Yesterday I went to the market, but the shop was closed.
 `,
 };
-function system(kind) {
-  let rule = styleRule();
+function system(kind, rule = STYLES.own) {
   if (kind === "english") rule = rule === STYLES.own ? "Stay as close to the speaker's own words as correct English allows. Add nothing." : rule + "\nThe output is English: where these rules speak of Bangla, use simple spoken English.";
   return INTRO[way] + RULES + OUTPUT[kind] + "\nSTYLE of the output (it is a chat text the speaker will send to someone):\n" + rule;
 }
@@ -506,8 +508,9 @@ $("styleChips").addEventListener("click", (e) => {
   if (key === "+") return openBook("mystyles");
   style = key;
   localStorage.setItem("style", style);
-  drawStyles();
-  if (finalText.trim()) fix(true); // লেখা থাকলে সাথে সাথে নতুন স্টাইলে
+  label();
+  clearOptions();
+  if (finalText.trim()) key === "own" ? fix(true) : offer(); // লেখা থাকলে সাথে সাথে
 });
 
 // ---------- Claude দিয়ে ঠিক করা ----------
@@ -522,8 +525,69 @@ export function claudeError(e) {
     ? warn("পিসির সাথে জোড়া লাগেনি, তাই Claude কাজটা করতে পারেনি। পিসিটা চালু আছে তো? Chrome অনুমতি চাইলে Allow দিন (volume-helper.pyw)।", "Not connected to this PC, so Claude could not do it. If Chrome asks for permission, press Allow. Also check that volume-helper.pyw is running.")
     : warn("Claude সাড়া দেয়নি, তাই কাজটা হয়নি। Claude অ্যাপে লগইন আছে কি না দেখুন।", "Claude did not answer. Try again, and check that the Claude app is signed in.");
 }
-// all: পুরো লেখা আবার, না হলে শুধু নতুন কথাটুকু (টোকেন বাঁচে)। again: আগেরটা পছন্দ হয়নি
-async function fix(all, again) {
+// ---------- স্টাইলের ৩টা অপশন: নিজের লেখা ওপরে যেমন আছে তেমনই থাকে ----------
+let options = [], optionsFor = ""; // optionsFor = কোন লেখার অপশন; লেখা বদলালে মুছে যায়
+const optionsKey = () => shown() + "|" + finalText.trim();
+function clearOptions() {
+  options = [];
+  $("options").replaceChildren();
+}
+function drawOptions() {
+  $("options").replaceChildren(...options.map((line, i) => {
+    const li = document.createElement("li"), btn = document.createElement("button"), no = document.createElement("kbd");
+    btn.type = "button";
+    btn.ariaPressed = false;
+    btn.title = "Alt + " + (i + 1);
+    no.textContent = (i + 1).toLocaleString(uiLang);
+    btn.append(no, line, $("voiceCopy").querySelector("svg").cloneNode(true));
+    btn.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(line);
+      } catch {
+        return showToast(tr("কপি করা গেল না", "Could not copy"));
+      }
+      for (const other of $("options").querySelectorAll("button")) other.ariaPressed = other === btn;
+      showToast(tr("কপি হয়েছে", "Copied"));
+      document.dispatchEvent(new CustomEvent("picked", { detail: line }));
+    };
+    li.append(btn);
+    return li;
+  }));
+}
+async function offer() {
+  const text = finalText.trim(), f = shown(), key = optionsKey();
+  if (busy || !canClaude) return;
+  if (!text) return warn("আগে কিছু বলুন বা লিখুন", "Say or type something first");
+  const old = optionsFor === key ? options.join("\n") : ""; // একই লেখায় আবার চাইলে আগেরগুলো বাদ
+  setBusy(true);
+  info("Claude ৩টা অপশন লিখছে…", "Claude is writing 3 options…");
+  try {
+    const answer = await callHelper("rewrite", JSON.stringify({
+      system: system(f, styleRule()) + "\nWrite 3 versions that each take a clearly different angle, not only different words. Separate them with a line containing only ===. No numbers, no labels, nothing else.",
+      text: `<transcript>${text}</transcript>` + (old ? `\n<rejected>${old}</rejected>\nThe speaker did not like these. Write 3 new ones.` : ""),
+    }));
+    if (optionsKey() === key) {
+      options = answer.split(/\n\s*={3,}\s*(?:\n|$)/).map((o) => o.trim()).filter(Boolean).slice(0, 3)
+        .map((o) => (f === "banglish" ? tidy(/[\u0980-\u09FF]/.test(o) ? convert(o) : o) : o));
+      optionsFor = key;
+      drawOptions();
+      info("যেটা ভালো লাগে চাপুন (Alt+১/২/৩), কপি হয়ে যাবে", "Tap one (Alt+1/2/3) to copy it");
+    }
+  } catch (e) {
+    claudeError(e);
+  }
+  setBusy(false);
+}
+document.addEventListener("keydown", (e) => {
+  const n = e.altKey && !e.ctrlKey && e.code.match(/^(?:Digit|Numpad)([1-3])$/)?.[1];
+  const btn = n && writing() && way !== "reply" && $("options").children[n - 1]?.firstChild;
+  if (!btn) return;
+  e.preventDefault();
+  btn.click();
+});
+
+// all: পুরো লেখা আবার, না হলে শুধু নতুন কথাটুকু (টোকেন বাঁচে)
+async function fix(all) {
   if (busy || !canClaude) return;
   const f = shown(), src = finalText, typing = way === "type", start = all ? "" : fixed(f).src, text = src.slice(start.length).trim();
   if (!text) {
@@ -534,15 +598,13 @@ async function fix(all, again) {
   const both = !typing && f !== "english";
   const olds = (both ? ["banglish", "bangla"] : [f]).map((g) => [g, fixed(g)]);
   const heard = alts.filter((a) => text.includes(a.split(" | ")[0]));
-  const rejected = again && style !== "own" ? out.value.trim() : "";
   setBusy(true);
   info("Claude ঠিক করছে…", "Claude is fixing it…");
   try {
     const answer = await callHelper("rewrite", JSON.stringify({
       system: system(both ? "both" : f),
       text: `<transcript>${text}</transcript>`
-        + (heard.length ? `\n<heard_as>\n${heard.join("\n")}\n</heard_as>` : "")
-        + (rejected ? `\n<rejected>${rejected}</rejected>\nThe speaker did not like the rejected version. Write a clearly different one.` : ""),
+        + (heard.length ? `\n<heard_as>\n${heard.join("\n")}\n</heard_as>` : ""),
     }));
     setBusy(false);
     const [first, second] = answer.split(/\n\s*={3,}\s*(?:\n|$)/);
@@ -575,14 +637,9 @@ async function fix(all, again) {
   // Claude ভাবার সময় আরও কথা বলে থামালে বা অন্য রূপ চাইলে সেটুকুও করি
   if (!failed && (finalText !== src || shown() !== f)) finish();
 }
-$("voiceAgain").addEventListener("click", () => fix(true, true));
+$("voiceAgain").addEventListener("click", () => (style === "own" ? fix(true) : offer()));
 // "লিখে": ফ্রি বানান-ঠিকে না পোষালে Claude দিয়ে, নিজের কথাই থাকে
-$("claudeFix").addEventListener("click", () => {
-  style = "own";
-  localStorage.setItem("style", style);
-  drawStyles();
-  fix(true);
-});
+$("claudeFix").addEventListener("click", () => fix(true));
 auto.checked = canClaude && localStorage.getItem("auto") !== "0";
 auto.addEventListener("change", () => localStorage.setItem("auto", auto.checked ? "1" : "0"));
 
@@ -591,7 +648,7 @@ const BOOKS = {
   mystyles: {
     title: ["নিজের স্টাইল", "Your own style"], name: ["নাম", "Name"], text: ["লেখাটা কেমন হবে?", "How should it sound?"],
     hint: ["যেমন: ভদ্র আর ছোট, আপনি করে বলবে। নিজের পাঠানো ২-৩টা মেসেজ দিলে আরও আপনার মতো হবে।", "Example: short and polite. Paste 2-3 of your own messages to make it sound like you."],
-    saved(name) { style = "my:" + name; localStorage.setItem("style", style); drawStyles(); if (finalText.trim()) fix(true); },
+    saved(name) { style = "my:" + name; localStorage.setItem("style", style); drawStyles(); if (finalText.trim()) offer(); },
   },
   udict: {
     title: ["শব্দ শেখান", "Teach a word"], name: ["বাংলায় যা আসে", "What it hears"], text: ["আসলে যা হবে", "What it should be"],
@@ -656,7 +713,8 @@ function label() {
   statusEl.textContent = tr(...message);
   const f = shown(), typing = way === "type";
   for (const chip of $("formChips").children) chip.ariaPressed = chip.dataset.value === f;
-  $("spellBtn").querySelector("span").textContent = { banglish: tr("বানান ঠিক করুন", "Fix spelling"), bangla: tr("বাংলা করুন", "Make it Bangla"), english: tr("ইংরেজি ঠিক করুন", "Fix my English") }[f];
+  const styled = canClaude && style !== "own" && (LABELS[style]?.[uiLang] ?? style.slice(3));
+  $("spellBtn").querySelector("span").textContent = styled ? tr(`৩টা ${styled} লেখো`, `3 ${styled} options`) : { banglish: tr("বানান ঠিক করুন", "Fix spelling"), bangla: tr("বাংলা করুন", "Make it Bangla"), english: tr("ইংরেজি ঠিক করুন", "Fix my English") }[f];
   out.placeholder = !typing ? tr("লেখা এখানে আসবে", "Your text appears here") : f === "english" ? "i am go to market yesterday" : "kmn acho? ki korso?";
   bangla.placeholder = typing ? tr("আসল লেখাটা এখানে থাকবে", "Your original text stays here") : tr("আপনার বলা কথা। নিজেও লিখতে পারেন।", "What you say. You can type too.");
   $("sourceName").textContent = typing ? tr("যা লিখেছেন", "What you typed") : tr("যা শুনেছে", "What it heard");
