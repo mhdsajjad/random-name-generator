@@ -3,19 +3,25 @@
 # চালু: ডাবল ক্লিক (কোনো জানালা খোলে না)। লাগে: pip install pycaw
 # ঠিকানা: /volume, /brightness, /ip (GET = এখন কত, 0 থেকে 1; POST = নতুন মান),
 # /record (GET = অবস্থা, POST = RECORD_JOBS-এর একটা কাজ), /rewrite (Claude দিয়ে লেখা ঠিক করা),
-# আর /live (আড্ডার মাঝে পরের কথা: একটা Claude চালু থাকে, উত্তর লেখা হতে হতেই সাইটে যায়)
+# /phone (GET = ফোনের স্ক্রিনের ভিডিও, POST = ফোনে চাপ; ক্যামেরা আর শব্দ PHONE_VIEWS-এ), আর /live (আড্ডার মাঝে পরের কথা: একটা Claude চালু থাকে, উত্তর লেখা হতে হতেই সাইটে যায়)
 
 import ctypes
 import glob
 import json
 import os
+import secrets
+import select
 import shutil
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import urllib.request
+import winreg
+from collections import deque
 from ctypes import wintypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from multiprocessing.connection import Client
@@ -424,6 +430,324 @@ class Live:
 
 live = Live()
 
+
+# ----- ফোন: scrcpy-র ছোট প্রোগ্রামটা ফোনে চালিয়ে স্ক্রিনের ভিডিও (H.264) আনা, আর মাউসের চাপ ফোনে পাঠানো -----
+# ভিডিও আর চাপের বাইট-বিন্যাস ভার্সনভেদে বদলায়, তাই ঠিক এই ভার্সনটাই লাগে
+SCRCPY = "3.3.4"
+SCRCPY_DIR = os.path.expanduser(rf"~\scrcpy\scrcpy-win64-v{SCRCPY}")
+CAMERA = ("audio=false", "control=false", "video_source=camera", "max_size=1280", "camera_fps=30")
+PHONE_VIEWS = {  # সাইট শুধু এগুলোই চাইতে পারে
+    "/phone": ("audio=false", "max_size=1280", "max_fps=60"),
+    "/phone/back": (*CAMERA, "camera_facing=back"),
+    "/phone/front": (*CAMERA, "camera_facing=front"),
+    "/phone/sound": ("video=false", "control=false", "audio_codec=raw"),  # 48000 Hz, স্টেরিও, ১৬ বিট
+}
+PHONE_KEYS = {"back": 4, "home": 3, "recent": 187, "power": 26, "volup": 24, "voldown": 25,  # Android-এর বোতামের নম্বর
+              "Enter": 66, "Backspace": 67, "Delete": 112,
+              "ArrowUp": 19, "ArrowDown": 20, "ArrowLeft": 21, "ArrowRight": 22}
+PHONE_JOBS = {"notifications": 5, "rotate": 11}  # scrcpy-র কাজের নম্বর
+# Camo অ্যাপ চোখের আড়ালে গেলে ক্যামেরা হারায়; আলাদা অদৃশ্য পর্দায় চালালে ফোনের আসল পর্দা খালি থাকে
+CAMO = ("audio=false", "new_display=1080x1920/420", "vd_system_decorations=false", "max_size=320", "max_fps=1")
+CAMO_APP = b"com.reincubate.camo"
+phone_lock = threading.Lock()
+phones = []  # চালু সংযোগগুলোর চাপ পাঠানোর দরজা, নতুনটা শেষে
+phone_sent = deque(maxlen=50)  # পিসি থেকে ফোনের clipboard-এ পাঠানো লেখা; ফোন এগুলো ফেরত পাঠায়
+
+
+class PhoneOff(OSError):
+    """ফোন তৈরি নেই; লেখাটা কারণ: none, unauthorized, offline"""
+
+
+def adb(*args, binary=False):
+    text = {} if binary else {"encoding": "utf-8", "errors": "replace"}  # ছবি আনলে কাঁচা বাইট লাগে
+    done = subprocess.run([os.path.join(SCRCPY_DIR, "adb.exe"), *args], stdin=subprocess.DEVNULL, capture_output=True,
+                          timeout=20, creationflags=subprocess.CREATE_NO_WINDOW, **text)
+    if done.returncode:
+        raise OSError(done.stderr)
+    return done.stdout
+
+
+def pick_phone(listing):  # "adb devices"-এর লেখা থেকে প্রথম তৈরি ফোন
+    found = [line.split("\t") for line in listing.splitlines() if "\t" in line]
+    for serial, state in found:
+        if state == "device":
+            return serial
+    raise PhoneOff(found[0][1] if found else "none")
+
+
+def phone_connect(port, server):  # ফোনের প্রোগ্রাম তৈরি হলে একটা বাইট পাঠায়, ততক্ষণ চেষ্টা
+    end = time.monotonic() + 10
+    while server.poll() is None and time.monotonic() < end:
+        video = socket.create_connection(("127.0.0.1", port), 5)
+        try:
+            if video.recv(1):
+                return video
+        except OSError:
+            pass
+        video.close()
+        time.sleep(0.1)
+    raise OSError("ফোনে scrcpy চালু হলো না")
+
+
+def set_clipboard(text):
+    """লেখাটা Windows-এর clipboard-এ রাখে।"""
+    # নিজের আলাদা DLL, যাতে অন্য কোডের argtypes না বদলায়; ৬৪ বিটে ধরন না বললে ঠিকানা কেটে যায়
+    user, kernel = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
+    for call, result, takes in (
+            (kernel.GlobalAlloc, wintypes.HGLOBAL, (wintypes.UINT, ctypes.c_size_t)),
+            (kernel.GlobalLock, ctypes.c_void_p, (wintypes.HGLOBAL,)),
+            (kernel.GlobalUnlock, wintypes.BOOL, (wintypes.HGLOBAL,)),
+            (kernel.GlobalFree, wintypes.HGLOBAL, (wintypes.HGLOBAL,)),
+            (user.OpenClipboard, wintypes.BOOL, (wintypes.HWND,)),
+            (user.EmptyClipboard, wintypes.BOOL, ()),
+            (user.SetClipboardData, wintypes.HANDLE, (wintypes.UINT, wintypes.HANDLE)),
+            (user.CloseClipboard, wintypes.BOOL, ())):
+        call.restype, call.argtypes = result, takes
+    data = (text + "\0").encode("utf-16-le", "replace")
+    memory = kernel.GlobalAlloc(0x0002, len(data))  # GMEM_MOVEABLE
+    if not memory:
+        return
+    given = False  # clipboard একবার নিয়ে নিলে মেমোরিটা আর আমাদের না
+    try:
+        place = kernel.GlobalLock(memory)
+        if not place:
+            return
+        ctypes.memmove(place, data, len(data))
+        kernel.GlobalUnlock(memory)
+        for _ in range(10):  # অন্য প্রোগ্রাম ধরে রাখলে একটু অপেক্ষা
+            if user.OpenClipboard(None):
+                break
+            time.sleep(0.05)
+        else:
+            return
+        try:
+            user.EmptyClipboard()
+            given = bool(user.SetClipboardData(13, memory))  # CF_UNICODETEXT
+        finally:
+            user.CloseClipboard()
+    finally:
+        if not given:
+            kernel.GlobalFree(memory)
+
+
+def read_exact(link, size):
+    data = bytearray()
+    while len(data) < size:
+        try:
+            piece = link.recv(size - len(data))
+        except TimeoutError:  # ফোন অনেকক্ষণ চুপ থাকতেই পারে
+            continue
+        if not piece:
+            raise OSError("সংযোগ বন্ধ")
+        data += piece
+    return bytes(data)
+
+
+def device_messages(link):
+    """ফোন থেকে আসা খবর পড়ে; কপি করা লেখা পিসির clipboard-এ যায়।"""
+    try:
+        while True:
+            kind = read_exact(link, 1)[0]
+            if kind == 0:  # clipboard
+                size = int.from_bytes(read_exact(link, 4), "big")
+                if size > 1_000_000:
+                    return
+                text = read_exact(link, size).decode("utf-8", "replace")
+                if text in phone_sent:  # আমাদেরই লেখা; রাখলে টাইপ করলেই পিসির কপি মুছে যেত
+                    phone_sent.remove(text)
+                else:
+                    set_clipboard(text)
+            elif kind == 1:  # ack
+                read_exact(link, 8)
+            elif kind == 2:  # uhid, আমাদের লাগে না
+                read_exact(link, 2)
+                read_exact(link, int.from_bytes(read_exact(link, 2), "big"))
+            else:  # অচেনা হলে পরের বাইটের মানে জানা যায় না
+                return
+    except OSError:
+        pass
+
+
+def pictures_folder():  # Pictures অন্য ড্রাইভে সরানো থাকতে পারে, তাই registry থেকে
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                        r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as key:
+        return os.path.expandvars(winreg.QueryValueEx(key, "My Pictures")[0])
+
+
+def phone_shot():
+    """ফোনের পুরো মাপের স্ক্রিনশট; Screenshots ফোল্ডারে সেভ করে বাইট ফেরত দেয়।"""
+    png = adb("-s", pick_phone(adb("devices")), "exec-out", "screencap", "-p", binary=True)
+    if image_type(png) != "png":
+        raise OSError("স্ক্রিনশট আসেনি")
+    folder = os.path.join(pictures_folder(), "Screenshots")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, time.strftime("Phone %Y-%m-%d %H%M%S.png")), "wb") as file:
+        file.write(png)
+    return png
+
+
+def image_type(data):  # নাম বা হেডার না, ফাইলের শুরুর বাইট দেখে চিনি
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "gif"
+
+
+def phone_photo(data, kind):
+    """ছবিটা ফোনের Pictures/Adda-তে রাখে আর Gallery-কে জানায়।"""
+    serial = pick_phone(adb("devices"))
+    # নামটা নিজেরা বানাই, বাইরের কিছু ফোনের shell-এ যায় না
+    target = f"/sdcard/Pictures/Adda/adda-{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2)}.{kind}"
+    handle, temp = tempfile.mkstemp(suffix="." + kind)
+    try:
+        with os.fdopen(handle, "wb") as file:
+            file.write(data)
+        adb("-s", serial, "push", temp, target)
+        adb("-s", serial, "shell", "content", "call", "--uri", "content://media", "--method", "scan_file", "--arg", target)
+    finally:
+        os.remove(temp)
+
+
+def phone_stream(site, options, app=None):
+    """ফোনের ভিডিও বা শব্দ টুকরো টুকরো দেয়; close() করলে ফোনের প্রোগ্রামও বন্ধ হয়।"""
+    server = media = control = None
+    try:
+        with phone_lock:
+            serial = pick_phone(adb("devices"))
+            name = f"{secrets.randbelow(2**31):08x}"  # আলাদা নাম, তাই scrcpy-র জানালা খোলা থাকলেও ঝামেলা নেই
+            jar = f"/data/local/tmp/adda-{name}.jar"  # চালু হয়ে ফোনের প্রোগ্রাম নিজেই এটা মোছে
+            adb("-s", serial, "push", os.path.join(SCRCPY_DIR, "scrcpy-server"), jar)
+            port = int(adb("-s", serial, "forward", "tcp:0", f"localabstract:scrcpy_{name}"))
+            try:
+                server = subprocess.Popen(
+                    [os.path.join(SCRCPY_DIR, "adb.exe"), "-s", serial, "shell", f"CLASSPATH={jar}", "app_process", "/",
+                     "com.genymobile.scrcpy.Server", SCRCPY, f"scid={name}", "tunnel_forward=true", *options,
+                     "send_device_meta=false", "send_codec_meta=false",
+                     # ফোনে কপি করলে পিসিতে আসে; শুধু যে সংযোগে চাপ যায় সেটাতে
+                     f"clipboard_autosync={'false' if app or 'control=false' in options else 'true'}"],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    creationflags=subprocess.CREATE_NO_WINDOW)
+                media = phone_connect(port, server)
+                if "control=false" not in options:
+                    control = socket.create_connection(("127.0.0.1", port), 5)
+            finally:
+                adb("-s", serial, "forward", "--remove", f"tcp:{port}")
+        if control and app:  # অ্যাপটা নতুন পর্দায় চালু করো; phones-এ রাখি না, না হলে মাউসের চাপ এখানে আসত
+            control.sendall(bytes([16, len(app)]) + app)
+        elif control:
+            control.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            phones.append(control)
+            threading.Thread(target=device_messages, args=(control,), daemon=True).start()
+        media.settimeout(15)  # প্রথম ছবি আসতে
+        while piece := media.recv(65536):
+            yield piece
+            # স্ক্রিন স্থির থাকলে অনেকক্ষণ কিছু আসে না, তাই সাইট চলে গেল কি না সেটাও দেখি
+            if site in select.select([media, site], [], [])[0]:
+                return
+    finally:
+        if control in phones:
+            phones.remove(control)
+        for s in (media, control):
+            if s:
+                s.close()
+        if server:
+            try:
+                server.wait(2)  # দরজা বন্ধ হলে ফোনের প্রোগ্রাম নিজেই থামে
+            except subprocess.TimeoutExpired:
+                server.kill()
+
+
+class Camo:
+    """Camo-র অদৃশ্য পর্দাটা helper ধরে রাখে, তাই সাইট বন্ধ করলেও চলতে থাকে।"""
+
+    def __init__(self):
+        self.lock = threading.Lock()  # দুবার চাপলেও একটাই
+        self.thread = self.door = None  # door বন্ধ করলেই ভিডিওর লুপ থামে
+
+    @property
+    def on(self):
+        return bool(self.thread and self.thread.is_alive() and self.door.fileno() >= 0)
+
+    def start(self):
+        with self.lock:
+            if self.thread and self.thread.is_alive():
+                if self.on:
+                    return
+                raise OSError("আগেরটা এখনও থামছে")
+            serial = pick_phone(adb("devices"))
+            try:
+                adb("-s", serial, "shell", "pm", "path", CAMO_APP.decode())
+            except OSError:
+                raise PhoneOff("nocamo")
+            site, self.door = socket.socketpair()
+            ready, outcome = threading.Event(), []
+            self.thread = threading.Thread(target=self.run, args=(site, self.door, ready, outcome), daemon=True)
+            self.thread.start()
+            ready.wait(15)  # প্রথম ছবি না আসা পর্যন্ত "চালু" বলি না
+            if outcome[:1] != [True]:
+                self.halt()
+                raise outcome[0] if outcome else OSError("Camo চালু হলো না")
+
+    def run(self, site, door, ready, outcome):
+        stream = phone_stream(site, CAMO, CAMO_APP)
+        try:
+            for _ in stream:  # ভিডিওটা লাগে না, শুধু ফেলে দিই
+                if not outcome:
+                    outcome.append(True)
+                    ready.set()
+        except (OSError, ValueError, subprocess.SubprocessError) as why:  # তার খোলা ইত্যাদি
+            outcome.append(why)
+        finally:
+            stream.close()
+            site.close()
+            door.close()
+            ready.set()
+
+    def halt(self):
+        if self.thread:
+            self.door.close()
+            self.thread.join(5)
+
+    def stop(self):
+        with self.lock:
+            self.halt()
+
+
+camo = Camo()
+
+
+def phone_message(kind, *args):
+    """সাইটের একটা কাজ → scrcpy যে বাইট বোঝে। অচেনা কিছু হলে ValueError, KeyError, TypeError, AttributeError বা struct.error"""
+    if kind == "key":
+        code = PHONE_KEYS[args[0]]
+        return b"".join(struct.pack(">BBIII", 0, action, code, 0, 0) for action in (0, 1))  # চাপা, ছাড়া
+    if kind == "display":  # ফোনের পর্দা নেভানো বা জ্বালানো; পিসিতে ছবি আসতেই থাকে
+        return struct.pack(">B?", 10, args[0])
+    if kind in ("copy", "cut"):  # ফোনকে কপি/কাট চাপতে বলা; লেখাটা device_messages-এ আসে
+        return struct.pack(">BB", 8, 1 if kind == "copy" else 2)
+    if kind == "selectall":  # Ctrl+A
+        return b"".join(struct.pack(">BBIII", 0, action, 29, 0, 0x3000) for action in (0, 1))
+    if kind in ("text", "paste"):
+        text = args[0].encode()
+        if len(text) > 262_000:  # এর বেশি scrcpy নেয় না, সংযোগই ভেঙে যায়
+            raise ValueError("লেখা বেশি লম্বা")
+        if kind == "text" and len(text) <= 300 and args[0].isascii() and args[0].isprintable():
+            return struct.pack(">BI", 1, len(text)) + text
+        phone_sent.append(args[0])
+        return struct.pack(">BqBI", 9, 0, 1, len(text)) + text  # বাংলা টাইপ করানো যায় না, তাই ফোনে কপি করে পেস্ট
+    if kind in PHONE_JOBS:
+        return bytes([PHONE_JOBS[kind]])
+    x, y, w, h, *turn = args
+    if kind == "scroll":
+        return struct.pack(">BiiHHhhI", 3, x, y, w, h, 0, int(max(-1, min(1, turn[0] / 16)) * 0x7FFF), 0)
+    action = {"down": 0, "up": 1, "move": 2}[kind]
+    return struct.pack(">BBqiiHHHII", 2, action, -2, x, y, w, h, 0 if kind == "up" else 0xFFFF, 0, 0)  # -2 = আঙুল
+
+
 DEVICES = {"/volume": volume, "/brightness": brightness, "/ip": ip}
 
 
@@ -435,11 +759,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Origin") in ALLOWED:
             self.send_header("Access-Control-Allow-Origin", self.headers["Origin"])
             self.send_header("Access-Control-Allow-Private-Network", "true")
-        self.send_header("Content-Type", "application/json")
+        picture = isinstance(data, bytes)
+        self.send_header("Content-Type", "image/png" if picture else "application/json")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         if data is not None:
-            self.wfile.write(json.dumps(data).encode())
+            self.wfile.write(data if picture else json.dumps(data).encode())
 
     def allowed(self, *more):
         return (self.path in (*DEVICES, *more) and self.headers.get("Host") == HOST
@@ -453,18 +778,30 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, {self.path[1:]: value})
 
     def do_OPTIONS(self):
-        self.reply(204 if self.allowed("/rewrite", "/record", "/live") else 403)
+        self.reply(204 if self.allowed("/rewrite", "/record", "/live", "/phone/shot", "/phone/photo", "/phone/camo", *PHONE_VIEWS) else 403)
 
     def do_GET(self):
-        if not self.allowed("/record"):
+        if not self.allowed("/record", "/phone/shot", "/phone/camo", *PHONE_VIEWS):
             return self.reply(403)
+        if self.path == "/phone/camo":  # সাইট বারবার জিজ্ঞেস করে, তাই adb ডাকি না
+            return self.reply(200, {"camo": camo.on})
+        if self.path == "/phone/shot":
+            return self.phone_job(phone_shot)
+        if self.path in PHONE_VIEWS:
+            return self.phone_view()
         if self.path == "/record":
             return self.reply(200, {"record": record_state()})
         self.answer()
 
     def do_POST(self):
-        if not self.allowed("/rewrite", "/record", "/live"):
+        if not self.allowed("/rewrite", "/record", "/live", "/phone", "/phone/photo", "/phone/camo"):
             return self.reply(403)
+        if self.path == "/phone/camo":
+            return self.do_camo()
+        if self.path == "/phone/photo":
+            return self.do_photo()
+        if self.path == "/phone":
+            return self.do_phone()
         if self.path == "/record":
             return self.do_record()
         if self.path == "/rewrite":
@@ -489,6 +826,78 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, EOFError):  # অ্যাপ নেই বা মাঝপথে বন্ধ হয়েছে
             return self.reply(503)
         self.reply(200, {"record": record_state()})
+
+    def phone_view(self):
+        media = phone_stream(self.connection, PHONE_VIEWS[self.path])
+        try:
+            first = next(media, None)
+        except PhoneOff as why:
+            return self.reply(503, {"phone": str(why)})
+        except (OSError, ValueError, subprocess.SubprocessError):
+            first = None
+        if not first:
+            return self.reply(503, {"phone": "failed"})
+        try:
+            self.reply(200)
+            self.wfile.write(first)
+            for piece in media:
+                self.wfile.write(piece)
+        except OSError:  # সাইট বন্ধ বা ফোনের তার খোলা
+            pass
+        finally:
+            media.close()
+
+    def phone_job(self, job):  # ফোনের এককালীন কাজ; ভুল হলে phone_view-এর মতো একই উত্তর
+        try:
+            result = job()
+        except PhoneOff as why:
+            return self.reply(503, {"phone": str(why)})
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return self.reply(503, {"phone": "failed"})
+        try:
+            self.reply(200, {} if result is None else result)
+        except OSError:  # সাইট চলে গেছে
+            pass
+
+    def do_camo(self):
+        try:
+            want = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 8)))
+        except (ValueError, OSError):
+            return self.reply(400)
+        if not isinstance(want, bool):
+            return self.reply(400)
+
+        def job():
+            camo.start() if want else camo.stop()
+            return {"camo": camo.on}
+        self.phone_job(job)
+
+    def do_photo(self):
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size <= 30 * 1024 * 1024:
+                return self.reply(400)
+            data = self.rfile.read(size)
+        except (ValueError, OSError):
+            return self.reply(400)
+        kind = image_type(data)
+        if len(data) != size or not kind:
+            return self.reply(400)
+        self.phone_job(lambda: phone_photo(data, kind))
+
+    def do_phone(self):
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size <= 1_000_000:  # লম্বা পেস্টও যেন যায়
+                return self.reply(400)
+            message = b"".join(phone_message(*event) for event in json.loads(self.rfile.read(size)))
+        except (ValueError, KeyError, TypeError, IndexError, AttributeError, struct.error):
+            return self.reply(400)
+        try:
+            phones[-1].sendall(message)
+        except (OSError, IndexError):  # ফোন জোড়া নেই
+            return self.reply(503)
+        self.reply(200, {})
 
     def do_live(self):
         """text = এখন পর্যন্ত আড্ডা; খালি হলে শুধু Claude গরম করে রাখে; stop হলে বন্ধ। কিছুই ডিস্কে লেখা হয় না।"""

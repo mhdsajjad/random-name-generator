@@ -116,6 +116,8 @@ LANGUAGE: ${speaksEnglish(turns) ? "English" : "Bangla-English mix"}. Facts abou
 }
 
 // ---------- উত্তর পড়া ----------
+// নম্বর আর উদ্ধৃতি চিহ্ন বাদ (reply-core.js-ও নেয়)
+export const cleanLine = (row) => row.replace(/^(?:[-*•]|[\d১-৯][.)।])\s*/, "").replace(/^["“”']+|["“”']+$/g, "");
 // লেখা টুকরো টুকরো আসে; done না হওয়া পর্যন্ত শেষ আধা লাইনটা ধরি না
 export function parseAnswer(text, done) {
   const rows = text.split("\n");
@@ -124,7 +126,7 @@ export function parseAnswer(text, done) {
   let known = null;
   for (const row of rows.map((r) => r.trim())) {
     if (row.startsWith("#")) known = row.replace(/^[#·\s]+/, "").slice(0, 200);
-    else if (row && lines.length < 3) lines.push(row.replace(/^(?:[-*•]|[\d১-৩][.)।])\s*/, "").replace(/^["“”']+|["“”']+$/g, "").slice(0, 140));
+    else if (row && lines.length < 3) lines.push(cleanLine(row).slice(0, 140));
   }
   return { lines, known };
 }

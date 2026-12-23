@@ -58,7 +58,7 @@ const toast = $("toast");
 
 // ===== অবস্থা (state) =====
 GENRES.talk = TALK_KINDS; // কথার ধরনও জনরার মতোই বাছা যায়
-let mode = "talk"; // talk | live | voice | pick | record | pc
+let mode = "talk"; // talk | live | voice | pick | record | phone | pc
 let choice = localStorage.getItem("choice") || "all"; // "বেছে দাও"-এ কী চাই: names | series | music | all (তিনটাই)
 let focus = "names"; // তিনটাই চাইলে পাশের কাচে কোনটার বাছাই দেখাচ্ছে
 const picks = () => (choice === "all" ? ["names", "series", "music"] : [choice]);
@@ -187,7 +187,7 @@ function iconButton(from, name) {
 }
 
 // পেজের রং: মঞ্চে যা আছে তার জনরার রং, না থাকলে জেনারেটরের নিজের রং
-const HUES = { names: 200, series: 235, music: 340, voice: 200, record: 25, pc: 165 };
+const HUES = { names: 200, series: 235, music: 340, voice: 200, record: 25, phone: 145, pc: 165 };
 function paint(item = onStage(view())) {
   root.style.setProperty("--h", item?.kind ? genreLabel(item).h : HUES[view()]);
 }

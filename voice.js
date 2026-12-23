@@ -1,4 +1,5 @@
-// ===== বাংলিশ: বলে (কথা → Banglish, Claude ঠিক করে) বা লিখে (বানান ঠিক, AI ছাড়া: spell.js) =====
+// ===== বাংলিশ: বলে (কথা → Banglish, Claude ঠিক করে) বা লিখে (বানান ঠিক, AI ছাড়া: spell.js; চাইলে Claude) =====
+// তৃতীয় বাবল "রিপ্লাই" reply.js-এ; এখানকার ভাষা বাছাই আর খবরের লাইন সে-ও ব্যবহার করে
 // bangla-banglish অ্যাপ থেকে আনা। কথা চেনে Chrome, লেখা ঠিক করে পিসির Claude (volume-helper.pyw দিয়ে)।
 import { convert, toBangla, tidy, norm, setOwnWords, loadWords } from "./banglish.js";
 
@@ -11,7 +12,8 @@ let rec, on = false, finalText = "", interim = "", lang = "bn-BD";
 let alts = []; // Chrome নিশ্চিত না হলে অন্য যা যা শুনেছে; Claude এগুলো দেখে ঠিকটা বাছে
 let done = {}; // রূপ → { src: যেটুকু কথা ঠিক হয়ে গেছে, text: ঠিক করা লেখা }; নতুন কথা এলেও এটা বদলায় না
 let failed = false; // শেষ খবরটা কি ভুলের
-let way = localStorage.getItem("way") === "type" ? "type" : "speak";
+let way = localStorage.getItem("way"); // speak | type | reply
+if (way !== "type" && !(way === "reply" && canClaude)) way = "speak";
 let form = localStorage.getItem("form") || "banglish"; // কোন রূপে চাই: banglish | bangla | english
 const shown = () => (way === "type" && !canClaude ? "banglish" : form); // ফোনে লেখা থেকে শুধু বাংলিশ (বাকি দুইটা Claude করে)
 const fixed = (f) => (done[f] ??= { src: "", text: "" });
@@ -19,6 +21,7 @@ const noSpeech = !SR || navigator.brave;
 const HELLO = {
   speak: noSpeech ? ["এই ব্রাউজারে কথা চেনা যায় না। Chrome-এ খুলুন।", "Speech does not work in this browser. Open it in Chrome."] : ["মাইকে চাপ দিয়ে কথা বলুন", "Press the mic and talk"],
   type: canClaude ? ["যেমন খুশি লিখুন, তারপর Ctrl + Enter", "Type any way you like, then Ctrl + Enter"] : ["যেমন খুশি লিখুন, তারপর নিচের বোতাম", "Type any way you like, then press the button"],
+  reply: ["ওর মেসেজ কপি করে এখানে পেস্ট করুন", "Copy their message and paste it here"],
 };
 let message = HELLO[way];
 
@@ -309,10 +312,12 @@ setupChips("formChips", (value) => {
 });
 // এই রূপটা এখনো Claude না দেখে থাকলে দেখাই
 function finish() {
+  if (way === "reply") return;
   const wanted = way === "type" ? shown() !== "banglish" : auto.checked;
   if (!on && wanted && finalText.slice(fixed(shown()).src.length).trim()) fix(false);
 }
 function enterTyping() {
+  if (way === "reply") return $("theirText").focus();
   loadSpeller().catch(() => {}); // আগেই নামিয়ে রাখি; না পারলে বোতাম চাপলে আবার চেষ্টা
   if (canClaude) out.focus(); // ফোনে কীবোর্ড নিজে থেকে না উঠুক
 }
@@ -407,6 +412,10 @@ const RULES = `
 const BANGLISH = `Banglish: Bengali words in casual Roman spelling (ami, tumi, kmon, acho, bhalo, keno, kichu, shobai, ektu, korchi, hocche). Every English word, brand or tech name in correct English spelling (Claude, update, app). Only Roman letters, never Bengali script.`;
 const BANGLA = `Bangla: Bengali words in Bengali script with correct standard spelling. Every English word, brand or tech name in English letters with correct English spelling, never in Bengali script; a Bangla ending joins it with a hyphen (app-টা, Claude-কে, office-এ).`;
 const OUTPUT = {
+  banglish: `Write it in ${BANGLISH}
+Example: <transcript>ami kalke ap ta updet korci kintu kaj hoccena</transcript>
+Output: ami kalke app-ta update korchi, kintu kaj hocche na
+`,
   both: `Write the message twice: first in Banglish, then a line with only ===, then the very same words in Bangla.
 ${BANGLISH}
 ${BANGLA}
@@ -426,7 +435,7 @@ Output: Yesterday I went to the market, but the shop was closed.
 `,
 };
 function system(kind) {
-  let rule = way === "type" ? STYLES.own : styleRule(); // স্টাইল শুধু "বলে"-তে
+  let rule = styleRule();
   if (kind === "english") rule = rule === STYLES.own ? "Stay as close to the speaker's own words as correct English allows. Add nothing." : rule + "\nThe output is English: where these rules speak of Bangla, use simple spoken English.";
   return INTRO[way] + RULES + OUTPUT[kind] + "\nSTYLE of the output (it is a chat text the speaker will send to someone):\n" + rule;
 }
@@ -448,7 +457,8 @@ own:"The speaker's own words, verbatim. Keep every word including repeats and la
 normal:"A clear, natural, casual text. Keep the speaker's vocabulary and message, but smooth clumsy or rambling phrasing into short sentences. Add no new sentence."+FACTS,
 funny:"Funny the way a quick-witted friend is in a chat, not a joke writer. Keep the full message. Get the laugh by HOW it is said: reword one part, or add one short line, so that it is a dry, straight-faced observation about something in this exact situation."+HUMAN+FACTS,
 tease:"Teasing the reader, like someone who knows them well. Keep the full message and most of the speaker's words. Poke lightly at one thing the reader did or said in this message, in at most one short line. Affectionate, never insulting, sexual or mean. If the message gives nothing to tease about, leave it plain."+HUMAN+FACTS,
-charisma:"Charismatic: confident, warm and relaxed, says less than it could. Keep the full message and most of the speaker's words, tighten the phrasing, and add one short line, two at most, that shows real interest in the reader or quiet confidence. Never cheesy, needy, boastful, formal or like a dialogue from a film."+HUMAN+FACTS};
+charisma:"Charismatic: confident, warm and relaxed, says less than it could. Keep the full message and most of the speaker's words, tighten the phrasing, and add one short line, two at most, that shows real interest in the reader or quiet confidence. Never cheesy, needy, boastful, formal or like a dialogue from a film."+HUMAN+FACTS,
+sad:"Quietly sad: low energy, honest, a little hurt or tired, the way someone types when their mood is off. Keep the full message and most of the speaker's words. Short plain sentences; a pause (...) once at most. No poetry, no drama, no self-pity, no begging, never a hint of self-harm."+FACTS};
 
 // ---------- স্টাইলের গোল বোতাম ----------
 const LABELS = {
@@ -457,6 +467,7 @@ const LABELS = {
   funny: { bn: "ফানি", en: "Funny", h: 80 },
   tease: { bn: "টিজি", en: "Tease", h: 5 },
   charisma: { bn: "ক্যারিশমা", en: "Charisma", h: 310 },
+  sad: { bn: "স্যাড", en: "Sad", h: 250 },
 };
 let style = localStorage.getItem("style") || "own"; // নিজের বানানো স্টাইলের আগে my: থাকে
 const styleRule = () => style.startsWith("my:")
@@ -480,7 +491,7 @@ function drawStyles() {
     btn.append(bead, text);
     return btn;
   }));
-  if (mode === "voice") root.style.setProperty("--h", way === "type" ? 45 : all[style].h);
+  if (mode === "voice") root.style.setProperty("--h", { type: 45, reply: 145 }[way] ?? all[style].h);
 }
 $("styleChips").addEventListener("click", (e) => {
   const key = e.target.closest(".chip")?.dataset.value;
@@ -495,9 +506,14 @@ $("styleChips").addEventListener("click", (e) => {
 // ---------- Claude দিয়ে ঠিক করা ----------
 let busy = false;
 function setBusy(value) {
-  busy = $("voiceAgain").disabled = $("spellBtn").disabled = value;
+  busy = $("voiceAgain").disabled = $("spellBtn").disabled = $("claudeFix").disabled = value;
   out.readOnly = value && way === "type";
   $("voiceStage").classList.toggle("shuffling", value);
+}
+export function claudeError(e) {
+  e instanceof TypeError // fetch-ই পৌঁছায়নি
+    ? warn("পিসির সাথে জোড়া লাগেনি, তাই Claude কাজটা করতে পারেনি। পিসিটা চালু আছে তো? Chrome অনুমতি চাইলে Allow দিন (volume-helper.pyw)।", "Not connected to this PC, so Claude could not do it. If Chrome asks for permission, press Allow. Also check that volume-helper.pyw is running.")
+    : warn("Claude সাড়া দেয়নি, তাই কাজটা হয়নি। Claude অ্যাপে লগইন আছে কি না দেখুন।", "Claude did not answer. Try again, and check that the Claude app is signed in.");
 }
 // all: পুরো লেখা আবার, না হলে শুধু নতুন কথাটুকু (টোকেন বাঁচে)। again: আগেরটা পছন্দ হয়নি
 async function fix(all, again) {
@@ -540,19 +556,26 @@ async function fix(all, again) {
         replaceOut(0, out.value.length, toOutput(finalText));
         quiet = false;
         fitOut();
+        if (f === "banglish") changes.clear(); // পুরোনো বানানের তালিকা এই লেখার না
+        drawFixes();
       } else show();
     }
     on ? info("শুনছি…", "Listening…") : info("ঠিক হয়েছে", "Done");
   } catch (e) {
-    e instanceof TypeError // fetch-ই পৌঁছায়নি
-      ? warn("পিসির সাথে জোড়া লাগেনি, তাই Claude ঠিক করতে পারেনি। পিসিটা চালু আছে তো? Chrome অনুমতি চাইলে Allow দিন (volume-helper.pyw)।", "Not connected to this PC, so Claude could not fix it. If Chrome asks for permission, press Allow. Also check that volume-helper.pyw is running.")
-      : warn("Claude সাড়া দেয়নি, তাই লেখাটা ঠিক হয়নি। Claude অ্যাপে লগইন আছে কি না দেখুন।", "Claude did not answer, so the text is not fixed. Check that the Claude app is signed in.");
+    claudeError(e);
   }
   setBusy(false);
   // Claude ভাবার সময় আরও কথা বলে থামালে বা অন্য রূপ চাইলে সেটুকুও করি
   if (!failed && (finalText !== src || shown() !== f)) finish();
 }
 $("voiceAgain").addEventListener("click", () => fix(true, true));
+// "লিখে": ফ্রি বানান-ঠিকে না পোষালে Claude দিয়ে, নিজের কথাই থাকে
+$("claudeFix").addEventListener("click", () => {
+  style = "own";
+  localStorage.setItem("style", style);
+  drawStyles();
+  fix(true);
+});
 auto.checked = canClaude && localStorage.getItem("auto") !== "0";
 auto.addEventListener("change", () => localStorage.setItem("auto", auto.checked ? "1" : "0"));
 
@@ -632,6 +655,7 @@ function label() {
   $("sourceName").textContent = typing ? tr("যা লিখেছেন", "What you typed") : tr("যা শুনেছে", "What it heard");
   $("fixBox").hidden = !typing || f !== "banglish"; // এই তালিকা শুধু AI ছাড়া বানান ঠিকের
   $("sourceBox").hidden = !$("fixBox").hidden;
+  $("claudeFix").hidden = f !== "banglish"; // বাকি দুই রূপে বড় বোতামটাই Claude
   drawStyles();
   drawFixes();
 }
@@ -640,9 +664,10 @@ $("modeChips").addEventListener("click", () => {
   if (mode !== "voice") return on && stopMic(); // অন্য ট্যাবে গেলে মাইক বন্ধ
   drawStyles(); // পেজের রং স্টাইলের রঙে
   loadWords().then(() => finalText && show(), () => {}); // না নামলেও ছোট তালিকায় চলে
-  if (way === "type") enterTyping();
+  if (way !== "speak") enterTyping();
 });
 document.addEventListener("keydown", (e) => {
+  if (way === "reply") return; // reply.js দেখে
   // Ctrl+Enter, বা পুরোনো টুলের মতো Ctrl+Alt+B
   if (mode === "voice" && !e.target.closest("dialog") && (e.ctrlKey || e.metaKey) && (e.altKey ? e.code === "KeyB" : e.key === "Enter")) {
     e.preventDefault();
@@ -661,3 +686,5 @@ document.addEventListener("keydown", (e) => {
 setOwnWords(read("udict"));
 setWay(way);
 micFor();
+
+export { info, warn, shown, tidy, BANGLISH, BANGLA, HUMAN };
