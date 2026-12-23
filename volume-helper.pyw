@@ -2,7 +2,8 @@
 # তাই এই ছোট প্রোগ্রাম পিসিতে চুপচাপ চলে আর সাইটের কথা শুনে কাজটা করে।
 # চালু: ডাবল ক্লিক (কোনো জানালা খোলে না)। লাগে: pip install pycaw
 # ঠিকানা: /volume, /brightness, /ip (GET = এখন কত, 0 থেকে 1; POST = নতুন মান),
-# /record (GET = অবস্থা, POST = RECORD_JOBS-এর একটা কাজ), আর /rewrite (Claude দিয়ে লেখা ঠিক করা)
+# /record (GET = অবস্থা, POST = RECORD_JOBS-এর একটা কাজ), /rewrite (Claude দিয়ে লেখা ঠিক করা),
+# আর /live (আড্ডার মাঝে পরের কথা: একটা Claude চালু থাকে, উত্তর লেখা হতে হতেই সাইটে যায়)
 
 import ctypes
 import glob
@@ -297,18 +298,131 @@ def find_claude():
     return found
 
 
-def rewrite(text, system):
+def claude_env():
     # ANTHROPIC_API_KEY থাকলে আলাদা টাকা কাটত, তাই বাদ
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC"))}
+    return {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC"))}
+
+
+def rewrite(text, system):
     done = subprocess.run(
         [find_claude(), "-p", "--model", "sonnet", "--effort", "medium", "--tools", "", "--system-prompt", system,
          "--no-session-persistence", "--setting-sources", ""],
-        input=text, capture_output=True, encoding="utf-8", timeout=90, env=env,
+        input=text, capture_output=True, encoding="utf-8", timeout=90, env=claude_env(),
         cwd=tempfile.gettempdir(), creationflags=subprocess.CREATE_NO_WINDOW)
     if done.returncode or not done.stdout.strip():
         raise OSError("Claude উত্তর দেয়নি")
     return done.stdout.strip()
 
+
+# ----- আড্ডার সহকারী: Claude চালু রেখে কথা বলা, কারণ প্রতিবার নতুন করে চালালে ১০ সেকেন্ড লাগে -----
+LIVE_MODELS = {"haiku", "sonnet"}
+LIVE_TURNS = 12  # এতবার উত্তরের পর নতুন Claude, না হলে পুরোনো কথা জমে ধীর হয় আর লিমিট খায়
+LIVE_PER_MINUTE = 15  # সাবস্ক্রিপশনের লিমিট বাঁচাতে
+LIVE_IDLE = 300  # এত সেকেন্ড কেউ না ডাকলে Claude বন্ধ
+
+
+class Talker:
+    """একটা চালু claude.exe। ask() প্রশ্ন দেয় আর উত্তর টুকরো টুকরো ফেরত দেয়।"""
+
+    def __init__(self, model, system):
+        self.key, self.turns, self.lock = (model, system), 0, threading.Lock()
+        self.process = subprocess.Popen(
+            [find_claude(), "-p", "--model", model, "--effort", "low", "--tools", "", "--system-prompt", system,
+             "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
+             "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8",
+            env={**claude_env(), "MAX_THINKING_TOKENS": "0"}, cwd=tempfile.gettempdir(),
+            creationflags=subprocess.CREATE_NO_WINDOW)
+
+    def ask(self, text):
+        with self.lock:
+            alarm = threading.Timer(25, self.process.kill)  # আটকে গেলে মেরে ফেলি, তাহলে নিচের লুপ শেষ হয়
+            alarm.start()
+            try:
+                self.process.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": text}}) + "\n")
+                self.process.stdin.flush()
+                yield from read_answer(self.process.stdout)
+                self.turns += 1
+            finally:
+                alarm.cancel()
+
+    def warm(self):  # প্রথম উত্তরটাই ধীর, তাই আগেই একটা ছোট প্রশ্ন করিয়ে রাখি
+        try:
+            for _ in self.ask("Not started yet. Reply only: ok"):
+                pass
+        except OSError:
+            self.process.kill()
+
+
+def read_answer(lines):
+    for line in lines:
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if event.get("type") == "result":
+            if event.get("is_error"):  # লিমিট শেষ, লগইন নেই ইত্যাদি
+                raise OSError("Claude উত্তর দেয়নি")
+            return
+        delta = event.get("event", {}).get("delta", {}) if event.get("type") == "stream_event" else {}
+        if delta.get("type") == "text_delta":
+            yield delta["text"]
+    raise OSError("Claude বন্ধ হয়ে গেছে")
+
+
+class Live:
+    """now = যার সাথে কথা চলছে; spare = গরম করে রাখা আরেকটা, যাতে নতুন মানুষ এলে অপেক্ষা না লাগে।"""
+
+    def __init__(self):
+        self.now = self.spare = self.chat = self.idle = None
+        self.times, self.busy, self.lock = [], threading.Lock(), threading.Lock()
+
+    def allow(self, clock):  # এক মিনিটে LIVE_PER_MINUTE-এর বেশি না
+        self.times = [t for t in self.times if clock - t < 60]
+        if len(self.times) >= LIVE_PER_MINUTE:
+            return False
+        self.times.append(clock)
+        return True
+
+    def ready(self, model, system):  # একটা গরম Claude হাতে রাখি
+        with self.lock:
+            if self.idle:
+                self.idle.cancel()
+            self.idle = threading.Timer(LIVE_IDLE, self.stop)
+            self.idle.daemon = True
+            self.idle.start()
+            if self.spare and (self.spare.key != (model, system) or self.spare.process.poll() is not None):
+                self.spare.process.kill()
+                self.spare = None
+            if not self.spare:
+                self.spare = Talker(model, system)
+                threading.Thread(target=self.spare.warm, daemon=True).start()
+
+    def ask(self, chat, model, system, text):
+        now = self.now
+        if (not now or chat != self.chat or now.key != (model, system) or now.turns >= LIVE_TURNS
+                or now.process.poll() is not None):
+            self.ready(model, system)
+            with self.lock:
+                if now:
+                    now.process.kill()
+                now = self.spare
+                self.now, self.spare, self.chat = now, None, chat
+        try:
+            yield from now.ask(text)
+        except BaseException:  # মাঝপথে ছিঁড়ে গেলে এই Claude আর বিশ্বাস করা যায় না
+            self.stop()
+            raise
+        self.ready(model, system)
+
+    def stop(self):
+        with self.lock:
+            for talker in filter(None, (self.now, self.spare)):
+                talker.process.kill()
+            self.now = self.spare = self.chat = None
+
+
+live = Live()
 
 DEVICES = {"/volume": volume, "/brightness": brightness, "/ip": ip}
 
@@ -339,7 +453,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, {self.path[1:]: value})
 
     def do_OPTIONS(self):
-        self.reply(204 if self.allowed("/rewrite", "/record") else 403)
+        self.reply(204 if self.allowed("/rewrite", "/record", "/live") else 403)
 
     def do_GET(self):
         if not self.allowed("/record"):
@@ -349,12 +463,14 @@ class Handler(BaseHTTPRequestHandler):
         self.answer()
 
     def do_POST(self):
-        if not self.allowed("/rewrite", "/record"):
+        if not self.allowed("/rewrite", "/record", "/live"):
             return self.reply(403)
         if self.path == "/record":
             return self.do_record()
         if self.path == "/rewrite":
             return self.do_rewrite()
+        if self.path == "/live":
+            return self.do_live()
         try:
             new = float(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 32)))
         except ValueError:
@@ -373,6 +489,51 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, EOFError):  # অ্যাপ নেই বা মাঝপথে বন্ধ হয়েছে
             return self.reply(503)
         self.reply(200, {"record": record_state()})
+
+    def do_live(self):
+        """text = এখন পর্যন্ত আড্ডা; খালি হলে শুধু Claude গরম করে রাখে; stop হলে বন্ধ। কিছুই ডিস্কে লেখা হয় না।"""
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size <= 40_000:
+                return self.reply(400)
+            body = json.loads(self.rfile.read(size))
+            if body.get("stop"):
+                live.stop()
+                return self.reply(200, {})
+            chat, model, system, text = (str(body[k]) for k in ("chat", "model", "system", "text"))
+            if model not in LIVE_MODELS:
+                return self.reply(400)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return self.reply(400)
+        if text and not live.busy.acquire(blocking=False):  # একসাথে একটাই প্রশ্ন
+            return self.reply(429)
+        answer = None
+        try:
+            if not text:
+                live.ready(model, system)
+                return self.reply(200, {})
+            if not live.allow(time.monotonic()):
+                return self.reply(429)
+            answer = live.ask(chat, model, system, text)
+            first = next(answer, "")
+        except OSError:  # Claude নেই, লগইন নেই বা লিমিট শেষ
+            return self.reply(503)
+        else:
+            self.stream(first, answer)
+        finally:
+            if answer:
+                answer.close()
+            if text:
+                live.busy.release()
+
+    def stream(self, first, rest):
+        self.reply(200)
+        try:
+            self.wfile.write(first.encode())
+            for piece in rest:
+                self.wfile.write(piece.encode())
+        except OSError:  # সাইট বন্ধ, বা Claude মাঝপথে থামল: যেটুকু গেছে সেটুকুই
+            pass
 
     def do_rewrite(self):
         try:

@@ -58,7 +58,7 @@ const toast = $("toast");
 
 // ===== অবস্থা (state) =====
 GENRES.talk = TALK_KINDS; // কথার ধরনও জনরার মতোই বাছা যায়
-let mode = "talk"; // talk | voice | pick | record | pc
+let mode = "talk"; // talk | live | voice | pick | record | pc
 let choice = localStorage.getItem("choice") || "all"; // "বেছে দাও"-এ কী চাই: names | series | music | all (তিনটাই)
 let focus = "names"; // তিনটাই চাইলে পাশের কাচে কোনটার বাছাই দেখাচ্ছে
 const picks = () => (choice === "all" ? ["names", "series", "music"] : [choice]);
