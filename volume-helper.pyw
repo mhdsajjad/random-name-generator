@@ -1,8 +1,8 @@
 # পিসির সাহায্যকারী: ওয়েবসাইট নিজে Windows-এর ভলিউম, মনিটরের উজ্জ্বলতা বা রেকর্ডার ধরতে পারে না,
 # তাই এই ছোট প্রোগ্রাম পিসিতে চুপচাপ চলে আর সাইটের কথা শুনে কাজটা করে।
 # চালু: ডাবল ক্লিক (কোনো জানালা খোলে না)। লাগে: pip install pycaw
-# ঠিকানা: /volume, /brightness, /recorder, /ip, আর /rewrite (Claude দিয়ে লেখা ঠিক করা)
-# GET = এখন কত (0 থেকে 1), POST = নতুন মান (রেকর্ডারে 1 = শুরু, 0 = থামাও ও সেভ)
+# ঠিকানা: /volume, /brightness, /ip (GET = এখন কত, 0 থেকে 1; POST = নতুন মান),
+# /record (GET = অবস্থা, POST = RECORD_JOBS-এর একটা কাজ), আর /rewrite (Claude দিয়ে লেখা ঠিক করা)
 
 import ctypes
 import glob
@@ -17,6 +17,7 @@ import time
 import urllib.request
 from ctypes import wintypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from multiprocessing.connection import Client
 
 import comtypes
 from pycaw.constants import EDataFlow, ERole
@@ -27,6 +28,8 @@ HOST = f"127.0.0.1:{PORT}"
 # শুধু এই সাইটগুলোর কথা শুনবে, অন্য কোনো ওয়েবসাইট পিসি ধরতে পারবে না
 ALLOWED = {"https://mhdsajjad.github.io", "http://127.0.0.1:5547"}
 RECORDER = r"D:\Conversation Record\_app\recorder.pyw"
+SCREEN_APP = r"D:\Screen Recorder\_app\app.pyw"
+SCREEN_PIPE = r"\\.\pipe\SajjadScreenRecorder"  # স্ক্রিন রেকর্ডার অ্যাপ এই দরজায় কথা শোনে
 IP_SCRIPT = r"D:\IP-Changer\ip-change.ps1"
 RECORDER_MUTEX = "Local\\ConversationRecorderMutex"  # রেকর্ডার চললে Windows-এ এই নামটা থাকে
 
@@ -106,18 +109,116 @@ def recording():
     return bool(handle)
 
 
-def recorder(new=None):
-    if new is not None:
-        want = new >= 0.5
-        with recorder_lock:  # দ্রুত দুবার চাপলে যেন শুরু হয়েই থেমে না যায়
-            if recording() != want:
-                if not os.path.exists(RECORDER):
-                    raise OSError("recorder.pyw নেই")
-                subprocess.Popen([sys.executable, RECORDER], cwd=os.path.dirname(RECORDER))
-                end = time.monotonic() + 20  # বড় রেকর্ড সেভ হতে একটু সময় লাগে
-                while recording() != want and time.monotonic() < end:
-                    time.sleep(0.1)
-    return float(recording())
+def run(program, *args):
+    if not os.path.exists(program):
+        raise OSError(f"{program} নেই")
+    return subprocess.Popen([sys.executable, program, *args], cwd=os.path.dirname(program))
+
+
+def audio(want, *muted):
+    with recorder_lock:  # দ্রুত দুবার চাপলে যেন শুরু হয়েই থেমে না যায়
+        if recording() != want:
+            run(RECORDER, *muted)
+            end = time.monotonic() + 20  # বড় রেকর্ড সেভ হতে একটু সময় লাগে
+            while recording() != want and time.monotonic() < end:
+                time.sleep(0.1)
+
+
+def record_folder(program):
+    return os.path.dirname(os.path.dirname(program))
+
+
+def audio_seconds():
+    if not recording():
+        return None
+    files = glob.glob(os.path.join(record_folder(RECORDER), "2*", "Record *- recording).mp3"))
+    return max(0, time.time() - max(map(os.path.getctime, files), default=time.time()))
+
+
+# অডিও চলার সময় মিউট: recorder.pyw এই ফাইলটা বারবার পড়ে। ওখানে পিসির শব্দের নাম spk
+MUTE_FILE = os.path.join(os.path.dirname(RECORDER), "mute.txt")
+SPOKEN = {"mic": "mic", "pc": "spk"}
+
+
+def audio_muted():
+    try:
+        with open(MUTE_FILE) as f:
+            words = f.read().split()
+        return [k for k, v in SPOKEN.items() if v in words]
+    except OSError:
+        return []
+
+
+# ----- স্ক্রিন রেকর্ডার অ্যাপ: জানালা লুকিয়ে চালু হয়, সব কাজ অ্যাপই করে -----
+def screen(*job):
+    with Client(SCREEN_PIPE) as c:  # অ্যাপ বন্ধ থাকলে এখানেই OSError
+        c.send_bytes(json.dumps(job).encode())
+        return json.loads(c.recv_bytes())
+
+
+def screen_state():
+    try:
+        return screen("state")
+    except (OSError, EOFError):
+        return None
+
+
+wake_lock = threading.Lock()
+
+
+def wake():
+    with wake_lock:
+        app, end = None, time.monotonic() + 25
+        while True:
+            try:
+                return screen("ping")
+            except (OSError, EOFError):
+                app = app or run(SCREEN_APP, "--hidden")
+                if app.poll() is not None or time.monotonic() > end:  # পুরোনো কপি খোলা থাকলে নতুনটা সাথে সাথে বন্ধ হয়
+                    raise OSError("স্ক্রিন রেকর্ডার সাড়া দেয়নি")
+                time.sleep(0.2)
+
+
+def mute(which, want):
+    state = screen_state()
+    if state and state[which]["muted"] != want:
+        screen("mute", which)
+    if recording():
+        words = " ".join(SPOKEN[k] for k in SPOKEN if (want if k == which else k in audio_muted()))
+        with open(MUTE_FILE + ".new", "w") as f:
+            f.write(words)
+        for _ in range(20):  # রেকর্ডার ঠিক তখনই পড়লে Windows বদলাতে দেয় না
+            try:
+                return os.replace(MUTE_FILE + ".new", MUTE_FILE)
+            except PermissionError:
+                time.sleep(0.02)
+        raise OSError("মিউট করা গেল না")
+
+
+def start_audio():
+    state = screen_state() or {}
+    audio(True, *(SPOKEN[k] for k in SPOKEN if state.get(k, {}).get("muted")))
+
+
+def start_video():
+    wake()
+    screen("start")
+
+
+# সাইট শুধু এই কাজগুলোই করাতে পারে
+RECORD_JOBS = {
+    "wake": wake,
+    "start audio": start_audio, "stop audio": lambda: audio(False),
+    "start video": start_video, "stop video": lambda: screen("stop"),
+    **{job: lambda job=job: screen(job) for job in ("full", "area", "window", "camera")},
+    **{f"{word} {k}": lambda k=k, want=want: mute(k, want) for word, want in (("mute", True), ("unmute", False)) for k in SPOKEN},
+    "open audio": lambda: os.startfile(record_folder(RECORDER)),
+    "open video": lambda: os.startfile(record_folder(SCREEN_APP)),
+}
+
+
+def record_state():
+    return {"audio": {"seconds": audio_seconds(), "muted": audio_muted()}, "video": screen_state()}
 
 
 # ----- IP বদল (1) বা আগেরটায় ফেরা (0): নেটওয়ার্ক বদলাতে admin লাগে, তাই Windows প্রতিবার Yes চায় -----
@@ -209,7 +310,7 @@ def rewrite(text, system):
     return done.stdout.strip()
 
 
-DEVICES = {"/volume": volume, "/brightness": brightness, "/recorder": recorder, "/ip": ip}
+DEVICES = {"/volume": volume, "/brightness": brightness, "/ip": ip}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -238,14 +339,20 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, {self.path[1:]: value})
 
     def do_OPTIONS(self):
-        self.reply(204 if self.allowed("/rewrite") else 403)
+        self.reply(204 if self.allowed("/rewrite", "/record") else 403)
 
     def do_GET(self):
-        self.answer() if self.allowed() else self.reply(403)
+        if not self.allowed("/record"):
+            return self.reply(403)
+        if self.path == "/record":
+            return self.reply(200, {"record": record_state()})
+        self.answer()
 
     def do_POST(self):
-        if not self.allowed("/rewrite"):
+        if not self.allowed("/rewrite", "/record"):
             return self.reply(403)
+        if self.path == "/record":
+            return self.do_record()
         if self.path == "/rewrite":
             return self.do_rewrite()
         try:
@@ -255,6 +362,17 @@ class Handler(BaseHTTPRequestHandler):
         if not 0 <= new <= 1:  # nan-ও এখানে আটকায়
             return self.reply(400)
         self.answer(new)
+
+    def do_record(self):
+        try:
+            job = RECORD_JOBS[self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 32)).decode()]
+        except (ValueError, KeyError):
+            return self.reply(400)
+        try:
+            job()
+        except (OSError, EOFError):  # অ্যাপ নেই বা মাঝপথে বন্ধ হয়েছে
+            return self.reply(503)
+        self.reply(200, {"record": record_state()})
 
     def do_rewrite(self):
         try:

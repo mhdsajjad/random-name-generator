@@ -58,7 +58,7 @@ const toast = $("toast");
 
 // ===== অবস্থা (state) =====
 GENRES.talk = TALK_KINDS; // কথার ধরনও জনরার মতোই বাছা যায়
-let mode = "talk"; // talk | voice | pick | pc
+let mode = "talk"; // talk | voice | pick | record | pc
 let choice = localStorage.getItem("choice") || "all"; // "বেছে দাও"-এ কী চাই: names | series | music | all (তিনটাই)
 let focus = "names"; // তিনটাই চাইলে পাশের কাচে কোনটার বাছাই দেখাচ্ছে
 const picks = () => (choice === "all" ? ["names", "series", "music"] : [choice]);
@@ -187,7 +187,7 @@ function iconButton(from, name) {
 }
 
 // পেজের রং: মঞ্চে যা আছে তার জনরার রং, না থাকলে জেনারেটরের নিজের রং
-const HUES = { names: 200, series: 235, music: 340, voice: 200, pc: 165 };
+const HUES = { names: 200, series: 235, music: 340, voice: 200, record: 25, pc: 165 };
 function paint(item = onStage(view())) {
   root.style.setProperty("--h", item?.kind ? genreLabel(item).h : HUES[view()]);
 }
@@ -487,7 +487,7 @@ document.addEventListener("click", (e) => {
 // Space চাপলে নতুন নাম (Tab দিয়ে কোনো বাটনে থাকলে Space ওই বাটনই চাপবে)
 document.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.altKey || e.metaKey) return;
-  if (e.code === "Space" && mode !== "pc" && mode !== "voice" && !e.target.closest("button")) {
+  if (e.code === "Space" && (mode === "talk" || mode === "pick") && !e.target.closest("button")) {
     e.preventDefault();
     generate();
   }

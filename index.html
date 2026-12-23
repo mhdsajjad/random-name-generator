@@ -19,8 +19,6 @@
 <body data-mode="talk">
   <header class="top">
     <h1 data-en="OmeTV Adda">OmeTV আড্ডা</h1>
-    <!-- পিসির কনভারসেশন রেকর্ডার চালু/বন্ধ (pc.js) -->
-    <button class="tool rec" id="recBtn" type="button" aria-pressed="false"><i></i><span></span></button>
     <button class="tool" id="uiLangBtn" type="button"></button>
     <button class="tool" id="themeBtn" type="button">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" /></svg>
@@ -40,6 +38,10 @@
     <button class="chip mode" data-value="pick" aria-pressed="false" type="button">
       <i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5" /><path d="M8.3 8.3h.01M15.7 8.3h.01M12 12h.01M8.3 15.7h.01M15.7 15.7h.01" stroke-width="2.6" /></svg></i>
       <span data-en="Picks">বেছে দাও</span>
+    </button>
+    <button class="chip mode" data-value="record" aria-pressed="false" type="button">
+      <i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="3.6" fill="currentColor" /></svg></i>
+      <span data-en="Record">রেকর্ডিং</span>
     </button>
     <button class="chip mode" data-value="pc" aria-pressed="false" type="button">
       <i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M5 9V4M12 20v-4M12 12V4M19 20v-9M19 7V4M2.5 13h5M9.5 12h5M16.5 11h5" /></svg></i>
@@ -141,6 +143,35 @@
         </div>
         <textarea id="bangla" spellcheck="false"></textarea>
         <label class="auto speak" data-claude><input type="checkbox" id="autoFix" /><span data-en="Claude fixes it when I stop">থামলে Claude নিজে ঠিক করবে</span></label>
+      </div>
+    </section>
+
+    <!-- অডিও আর ভিডিও রেকর্ড: পিসির দুইটা অ্যাপ চালায় (record.js + volume-helper.pyw) -->
+    <section class="stage recorder" id="recStage" data-for="record" hidden>
+      <div class="rec-top">
+        <div id="recKindChips">
+          <button class="chip orb" data-value="audio" type="button" style="--h: 200"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10v4M7.75 6.5v11M12 3.5v17M16.25 7.5v9M20.5 10v4" /></svg></i><span data-en="Audio">অডিও</span></button>
+          <button class="chip orb" data-value="video" type="button" style="--h: 25"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M10.2 9.2v5.6l4.6-2.8z" /></svg></i><span data-en="Video">ভিডিও</span></button>
+        </div>
+        <p id="recNote" role="status"></p>
+        <button class="icon-btn" id="recFolder" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /></svg>
+          <span data-en="Folder">ফোল্ডার</span>
+        </button>
+      </div>
+      <div class="take">
+        <button class="ear" id="recMic" type="button" style="--h: 220"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /><path class="slash" d="M4 4l16 16" /></svg></i><b data-en="Your mic">আপনার মাইক</b><small></small></button>
+        <div class="ring">
+          <canvas id="recRing" width="660" height="660" aria-hidden="true"></canvas>
+          <button id="takeBtn" type="button"><i></i><span></span><span></span></button>
+        </div>
+        <button class="ear" id="recPc" type="button" style="--h: 290"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" /><path class="slash" d="M4 4l16 16" /></svg></i><b data-en="PC sound">পিসির শব্দ</b><small></small></button>
+      </div>
+      <div class="rec-what" id="recWhat">
+        <button class="chip orb" data-value="full" type="button" style="--h: 200"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="2" /><path d="M9 20h6" /></svg></i><span data-en="Full screen">পুরো স্ক্রিন</span><small></small></button>
+        <button class="chip orb" data-value="window" type="button" style="--h: 165"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5" /><path d="M3 9h18M6 6.8h.01M8.5 6.8h.01" /></svg></i><span data-en="One window">একটা উইন্ডো</span><small></small></button>
+        <button class="chip orb" data-value="area" type="button" style="--h: 85"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16" /></svg></i><span data-en="Part of screen">একটা অংশ</span><small></small></button>
+        <button class="chip orb" data-value="camera" type="button" style="--h: 340"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5" /><path d="M15.5 11l5.5-3v8l-5.5-3" /></svg></i><span data-en="Camera">ক্যামেরা</span><small></small></button>
       </div>
     </section>
 
@@ -259,6 +290,7 @@
   <script src="talk.js"></script>
   <script src="script.js"></script>
   <script src="pc.js"></script>
+  <script src="record.js"></script>
   <script type="module" src="voice.js"></script>
 </body>
 </html>
